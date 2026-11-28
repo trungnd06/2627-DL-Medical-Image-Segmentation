@@ -1,6 +1,14 @@
 # Generated results
 /results/
 
+# Local datasets, environments, checkpoints and execution caches
+/data/
+/logs/
+/checkpoints/
+/.venv/
+__pycache__/
+*.py[cod]
+
 # Local notes and scratch files
 /AGENTS.md
 /note.md
