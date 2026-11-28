@@ -50,11 +50,13 @@ Medical-Image-Segmentation/
 │   ├── metrics.py                   # Dice/IoU và khôi phục kích thước gốc
 │   ├── visualization.py             # Kiến trúc, learning curves và overlay
 │   ├── comparison.py                # Chọn run theo checksum và bảng so sánh
+│   ├── experiment_logging.py        # Xuất CSV đã lưu thành TensorBoard
 │   └── utils.py                     # Cấu hình và seed
 ├── scripts/
 │   ├── prepare_data.py              # Chuẩn bị/kiểm tra dữ liệu từ terminal
 │   ├── preview_data.py              # Kiểm tra pipeline đầu vào
 │   ├── train.py                     # Train M1/M2/A1
+│   ├── export_tensorboard.py        # Tạo log TensorBoard, không train lại
 │   ├── evaluate.py                  # [khung] Đánh giá checkpoint
 │   ├── evaluate_sam.py              # [khung] Đánh giá SAM
 │   └── predict.py                   # [khung] Dự đoán ảnh mới
@@ -188,3 +190,17 @@ python -m unittest discover -s tests -v
 ```
 
 Mọi thành viên dùng đường dẫn tương đối, cùng requirements, danh sách split và quyết định rà được theo dõi bằng Git. Không phụ thuộc tên môi trường hoặc ổ đĩa của tác giả. Import module không thực hiện tải, train hoặc ghi kết quả. Khi chia sẻ kết quả đầy đủ, cung cấp thư mục run qua nơi lưu trữ phù hợp; không đưa trọng số lớn vào Git.
+
+## 7. Log và sản phẩm cần nộp
+
+Theo PDF đề bài, log huấn luyện cần được chia sẻ với giảng viên bằng TensorBoard hoặc W&B. Có thể xuất các lượt đã hoàn tất từ CSV, không cần train lại:
+
+```powershell
+python -m pip install -r requirements-training.txt
+python -m scripts.export_tensorboard --project-root .
+python -m tensorboard.main --logdir logs/tensorboard
+```
+
+Event lưu dưới `logs/tensorboard/<model>/<run_id>/`. Đây là phát lại số liệu từ `history.csv`, timestamp phản ánh lúc xuất; không phải bằng chứng đã log trực tuyến trước đó. Xuất lại cùng đầu vào được bỏ qua; khi nguồn thay đổi, cần chọn thư mục xuất mới bằng `--output-dir`. Chia sẻ thư mục event hoặc quyền truy cập phù hợp cho giảng viên; chỉ mở viewer local chưa đáp ứng yêu cầu chia sẻ.
+
+Phần kỹ thuật M1/M2/A1 hiện có kết quả validation trên cùng split, một seed. Nhóm xác nhận chưa nộp proposal/milestone và chưa chia sẻ log; đây là các mục còn thiếu, không được coi là hoàn tất chỉ vì notebook đã chạy. Cần hoàn thiện các mốc theo template ACL và yêu cầu của giảng viên. Các phần test/external, mô hình mở rộng, báo cáo cuối, slide và công bố công cụ hỗ trợ thuộc công việc tiếp theo.
