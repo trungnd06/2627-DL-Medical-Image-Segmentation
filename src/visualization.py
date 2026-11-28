@@ -106,8 +106,8 @@ def plot_run_history(run_dir):
     return save_learning_curves(history, run_dir / 'learning_curves.png', mode=mode)
 
 
-def plot_ablation_curves(a1_dir, m2_dir):
-    """Overlay recorded validation curves; each line ends at its actual last epoch."""
+def _plot_validation_curves(runs, path, *, title, note):
+    """Overlay completed histories without extending shorter runs."""
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
     from matplotlib.ticker import MaxNLocator
@@ -115,10 +115,10 @@ def plot_ablation_curves(a1_dir, m2_dir):
     figure = Figure(figsize=(12, 8), layout='constrained')
     FigureCanvasAgg(figure)
     axes = figure.subplots(2, 2)
-    figure.suptitle('A1 vs M2 — validation and learning-rate schedules')
+    figure.suptitle(title)
     metrics = (('val_loss', 'Validation loss'), ('val_dice', 'Validation Dice'),
                ('val_iou', 'Validation IoU'), ('learning_rate', 'Learning rate'))
-    for directory, label, color in ((a1_dir, 'A1: random', '#1768ac'), (m2_dir, 'M2: ImageNet', '#e67700')):
+    for directory, label, color in runs:
         summary = load_run_summary(directory)
         epochs = [int(row['epoch']) for row in summary['history']]
         for axis, (key, title) in zip(axes.flat, metrics):
@@ -139,10 +139,22 @@ def plot_ablation_curves(a1_dir, m2_dir):
             axis.grid(alpha=.25)
     for axis in axes.flat:
         axis.legend()
-    figure.supxlabel('Stars: each model checkpoint selected by validation Dice. Curves stop at recorded epochs.', fontsize=9)
-    path = Path(a1_dir) / 'A1_M2_learning_curves.png'
+    figure.supxlabel(note, fontsize=9)
+    path = Path(path)
     figure.savefig(path, dpi=160)
     return path
+
+
+def plot_ablation_curves(a1_dir, m2_dir):
+    """Overlay recorded A1/M2 validation curves and learning-rate schedules."""
+    return _plot_validation_curves(
+        ((a1_dir, 'A1: random', '#1768ac'), (m2_dir, 'M2: ImageNet', '#e67700')),
+        Path(a1_dir) / 'A1_M2_learning_curves.png',
+        title='A1 vs M2 — validation and learning-rate schedules',
+        note='Stars: each model checkpoint selected by validation Dice. Curves stop at recorded epochs.',
+    )
+
+
 
 
 @torch.no_grad()

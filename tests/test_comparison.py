@@ -1,0 +1,96 @@
+import csv
+import hashlib
+import json
+import unittest
+
+import yaml
+
+from src.comparison import compare_saved_runs, find_completed_run, run_metrics_table
+from test_data_preparation import temporary_workspace
+
+
+def saved_run(root, experiment, name, split='splits', status='complete', mismatched=False):
+    split_root = root / 'splits'
+    split_root.mkdir(exist_ok=True)
+    names = ('kvasir_train.txt', 'kvasir_val.txt', 'kvasir_test.txt', 'clinicdb_external.txt')
+    for filename in names:
+        path = split_root / filename
+        if not path.exists():
+            path.write_text(filename + '\n', encoding='utf-8')
+    hashes = {filename: hashlib.sha256((split_root / filename).read_bytes()).hexdigest() for filename in names}
+    if mismatched:
+        hashes['kvasir_train.txt'] = '0' * 64
+    directory = root / 'results' / experiment / name
+    directory.mkdir(parents=True)
+    model = {'name': 'unet' if experiment == 'M1' else 'pretrained_unet'}
+    if experiment != 'M1':
+        model['encoder_weights'] = 'imagenet' if experiment == 'M2' else None
+    config = {'seed': 42, 'model': model, 'data': {}, 'loader': {},
+              'training': {}, 'evaluation': {}}
+    if split != 'splits':
+        config['data']['split_dir'] = split
+    metadata = {'mode': 'full', 'status': status, 'run_id': name,
+                'seed': 42, 'best_epoch': 1, 'epochs_completed': 1,
+                'best_dice': .85, 'parameters': 100, 'elapsed_seconds': 60,
+                'counts': {'train': 700, 'val': 2},
+                'split_sha256': hashes,
+                'model_provenance': None,
+                'review_status': {'ready_for_final_reporting': not mismatched}}
+    if experiment != 'M1':
+        metadata['experiment_id'] = experiment
+    if split != 'splits':
+        metadata['split_directory'] = split
+    (directory / 'metadata.json').write_text(json.dumps(metadata), encoding='utf-8')
+    (directory / 'config.yaml').write_text(yaml.safe_dump(config), encoding='utf-8')
+    with (directory / 'best_val_metrics.csv').open('w', newline='', encoding='utf-8') as stream:
+        writer = csv.writer(stream)
+        writer.writerow(['image_id', 'dice', 'iou'])
+        writer.writerows([['image-a', .8, .7], ['image-b', .9, .8]])
+    with (directory / 'history.csv').open('w', newline='', encoding='utf-8') as stream:
+        writer = csv.writer(stream)
+        writer.writerow(['epoch', 'train_loss', 'val_loss'])
+        writer.writerow([1, .1, .2])
+    return directory
+
+
+class ComparisonTests(unittest.TestCase):
+    def test_checksum_filter_ignores_different_data_and_incomplete_runs(self):
+        with temporary_workspace() as root:
+            expected = saved_run(root, 'M2', '20260101_current', split='previous-storage-location')
+            old = saved_run(root, 'M2', '20260102_other_data', mismatched=True)
+            saved_run(root, 'M2', '20260103_running', status='running')
+            saved_run(root, 'A1', '20260102_other_data', mismatched=True)
+            self.assertEqual(find_completed_run(root, 'M2'), expected)
+            self.assertIsNone(find_completed_run(root, 'A1'))
+            with self.assertRaises(ValueError):
+                find_completed_run(root, 'M2', run_dir=old)
+            with self.assertRaises(ValueError):
+                find_completed_run(root, 'A1', run_dir=expected)
+
+    def test_report_does_not_fill_missing_models_with_different_split_scores(self):
+        with temporary_workspace() as root:
+            saved_run(root, 'M1', '20260101_current')
+            saved_run(root, 'M2', '20260102_other_m2', mismatched=True)
+            saved_run(root, 'A1', '20260102_other_a1', mismatched=True)
+            report = compare_saved_runs(root)
+            self.assertIn('20260101_current', report)
+            self.assertNotIn('20260102_other_m2', report)
+            self.assertNotIn('20260102_other_a1', report)
+            self.assertIn('A1, M2', report)
+            self.assertTrue((root / 'results/tables/M1_M2_A1_validation.md').is_file())
+
+    def test_report_respects_explicit_selection_and_uses_recorded_metrics(self):
+        with temporary_workspace() as root:
+            expected = saved_run(root, 'M2', '20260101_selected')
+            saved_run(root, 'M2', '20260102_other')
+            report = compare_saved_runs(root, run_dirs={'M2': expected})
+            self.assertIn('20260101_selected', report)
+            self.assertNotIn('20260102_other', report)
+            table = run_metrics_table(expected)
+            self.assertIn('| Validation Dice | 0.8500 |', table)
+            self.assertIn('| Validation IoU | 0.7500 |', table)
+            self.assertIn('| Số ảnh train / validation | 700 / 2 |', table)
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -1,9 +1,46 @@
 """Compare completed validation runs without loading models or test data."""
 import csv
 import json
+from hashlib import sha256
 from pathlib import Path
 from .utils import load_config
 from statistics import mean, median
+
+
+def find_completed_run(project_root, experiment, *, split_dir='splits', run_dir=None):
+    """Select a completed run by frozen split checksums, independent of storage location."""
+    root = Path(project_root).resolve()
+    if experiment not in ('M1', 'M2', 'A1'):
+        raise ValueError('Expected experiment M1, M2 or A1')
+    split_dir = split_dir or 'splits'
+    filenames = ('kvasir_train.txt', 'kvasir_val.txt', 'kvasir_test.txt', 'clinicdb_external.txt')
+    expected_hashes = {name: sha256((root / split_dir / name).read_bytes()).hexdigest() for name in filenames}
+
+    def matches(directory):
+        metadata = json.loads((directory / 'metadata.json').read_text(encoding='utf-8'))
+        if metadata.get('mode') != 'full' or metadata.get('status') != 'complete':
+            return False
+        config = load_config(directory / 'config.yaml')
+        model = config['model']
+        actual_experiment = ('M1' if model['name'] == 'unet' else
+                             'M2' if model['name'] == 'pretrained_unet' and model.get('encoder_weights') == 'imagenet' else
+                             'A1' if model['name'] == 'pretrained_unet' and model.get('encoder_weights') is None else None)
+        return (actual_experiment == experiment
+                and metadata.get('experiment_id') in (None, experiment)
+                and metadata.get('split_sha256') == expected_hashes)
+
+    if run_dir is not None:
+        directory = (root / Path(run_dir)).resolve()
+        if directory.parent != root / 'results' / experiment:
+            raise ValueError(f'Expected a run under results/{experiment}: {directory}')
+        if not matches(directory):
+            raise ValueError(f'Expected a completed {experiment} full run matching the frozen split checksums: {directory}')
+        return directory
+
+    for metadata_path in sorted((root / 'results' / experiment).glob('*/metadata.json'), reverse=True):
+        if matches(metadata_path.parent):
+            return metadata_path.parent
+    return None
 
 
 def load_run_summary(run_dir):
@@ -24,6 +61,29 @@ def load_run_summary(run_dir):
             'dice': mean(scores.values()), 'iou': mean(float(row['iou']) for row in rows),
             'median': median(scores.values()), 'low': sum(v < .5 for v in scores.values()),
             'high': sum(v >= .9 for v in scores.values())}
+
+
+def run_metrics_table(run_dir):
+    """Summarize a recorded checkpoint without constructing a model."""
+    summary = load_run_summary(run_dir)
+    metadata, best = summary['metadata'], summary['best']
+    rows = ['| Chỉ tiêu | Giá trị |', '| --- | ---: |']
+    for label, value in (
+        ('Số ảnh train / validation', f"{metadata['counts']['train']} / {len(summary['scores'])}"),
+        ('Số epoch đã chạy', metadata['epochs_completed']),
+        ('Best epoch theo validation Dice', metadata['best_epoch']),
+        ('Train loss tại best epoch', f"{float(best['train_loss']):.4f}"),
+        ('Validation loss tại best epoch', f"{float(best['val_loss']):.4f}"),
+        ('Validation Dice', f"{summary['dice']:.4f}"),
+        ('Validation IoU', f"{summary['iou']:.4f}"),
+        ('Trung vị Dice', f"{summary['median']:.4f}"),
+        ('Số ảnh Dice ≥ 0.9', summary['high']),
+        ('Số ảnh Dice < 0.5', summary['low']),
+        ('Số tham số', f"{metadata['parameters']:,}"),
+        ('Thời gian lượt chạy (phút)', f"{metadata['elapsed_seconds']/60:.2f}"),
+    ):
+        rows.append(f'| {label} | {value} |')
+    return '\n'.join(rows)
 
 
 def ablation_table(a1_dir, m2_dir):
@@ -69,21 +129,22 @@ def ablation_table(a1_dir, m2_dir):
     return result
 
 
-def compare_saved_runs(project_root):
+def compare_saved_runs(project_root, *, split_dir='splits', run_dirs=None):
+    """Report selected runs only when their data matches the frozen split checksums."""
     root = Path(project_root)
     selected = []
     for experiment in ('M1', 'M2', 'A1'):
-        candidates = []
-        for path in (root / 'results' / experiment).glob('*/metadata.json'):
-            meta = json.loads(path.read_text(encoding='utf-8'))
-            if meta.get('mode') == 'full' and meta.get('status') == 'complete':
-                candidates.append((path, meta))
-        if candidates:
-            path, meta = max(candidates, key=lambda item: item[0].stat().st_mtime)
-            config = load_config(path.parent / 'config.yaml')
-            with (path.parent / 'best_val_metrics.csv').open(encoding='utf-8-sig') as source:
+        if run_dirs is not None and run_dirs.get(experiment) is None:
+            continue
+        directory = find_completed_run(root, experiment, split_dir=split_dir,
+                                       run_dir=run_dirs.get(experiment) if run_dirs is not None else None)
+        if directory is not None:
+            meta = json.loads((directory / 'metadata.json').read_text(encoding='utf-8'))
+            config = load_config(directory / 'config.yaml')
+            with (directory / 'best_val_metrics.csv').open(encoding='utf-8-sig') as source:
                 rows = list(csv.DictReader(source))
-            signature = {'splits': meta['split_sha256'], 'data':config['data'], 'loader':config['loader'],
+            data_signature = {**config['data'], 'split_dir': Path(split_dir or 'splits').as_posix()}
+            signature = {'splits': meta['split_sha256'], 'data':data_signature, 'loader':config['loader'],
                          'seed':config['seed'], 'training':config['training'], 'evaluation':config['evaluation']}
             selected.append((experiment, meta, signature, rows))
     lines = ['| Model | Run | Best epoch | Val Dice | Val IoU | Parameters | Seconds | Review |',
@@ -100,6 +161,11 @@ def compare_saved_runs(project_root):
         matched = all(paired['M2'][key] == paired['A1'][key] for key in ('decoder_initial_sha256','head_initial_sha256'))
         lines.append(f'\nA1/M2 decoder and head initialization match: {matched}.')
     lines.append('\nValidation only; no test/external inference. M1/M2 differ in architecture and pretraining.')
+    if split_dir is not None:
+        missing = sorted({'M1', 'M2', 'A1'} - {item[0] for item in selected})
+        lines.append(f'\nSplit directory: `{Path(split_dir).as_posix()}`.')
+        if missing:
+            lines.append(f"\nChưa có lượt hoàn tất được chọn trên phiên bản này: {', '.join(missing)}.")
     result = '\n'.join(lines)
     output = root / 'results/tables/M1_M2_A1_validation.md'
     output.parent.mkdir(parents=True, exist_ok=True)
