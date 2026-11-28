@@ -27,8 +27,11 @@ class PolypDataset(Dataset):
     """
 
     def __init__(self, project_root, split="train", transform=None,
-                 return_original_mask=False):
+                 return_original_mask=False, split_dir="splits"):
         self.root = find_project_root(project_root)
+        self.split_dir = (self.root / split_dir).resolve()
+        if not self.split_dir.is_relative_to(self.root):
+            raise ValueError('Split directory must be inside the repository')
         if split not in SPLITS:
             raise ValueError(f"Unknown split: {split}")
         self.split = split
@@ -41,7 +44,7 @@ class PolypDataset(Dataset):
         if return_original_mask and self.transform.training:
             raise ValueError("Original masks are for unaugmented evaluation samples")
         self.return_original_mask = return_original_mask
-        path = self.root / "splits" / filename
+        path = self.split_dir / filename
         entries = [line.partition("#")[0].strip()
                    for line in path.read_text(encoding="utf-8-sig").splitlines()]
         self.ids = []
@@ -121,7 +124,8 @@ def create_dataloaders(project_root, config, include_test=False):
         for name in ("train", "val", "test", "external")
     }
     names = ("train", "val", "test", "external") if include_test else ("train", "val")
-    datasets = {name: PolypDataset(project_root, name, transforms[name], return_original_mask=name != "train")
+    datasets = {name: PolypDataset(project_root, name, transforms[name], return_original_mask=name != "train",
+                                 split_dir=data.get('split_dir', 'splits'))
                 for name in names}
     # Dataset-qualified IDs avoid confusing ClinicDB numbers with Kvasir IDs.
     seen = set()

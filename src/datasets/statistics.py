@@ -73,11 +73,11 @@ def resolution_statistics(rows_by_dataset):
     return resolution_rows
 
 
-def assign_size_groups(project_root, rows_by_dataset):
+def assign_size_groups(project_root, rows_by_dataset, split_dir="splits"):
     PROJECT_ROOT = Path(project_root)
 
 
-    train_file = PROJECT_ROOT / "splits" / "kvasir_train.txt"
+    train_file = PROJECT_ROOT / split_dir / "kvasir_train.txt"
     train_ids = []
     if train_file.is_file():
         for line in train_file.read_text(encoding="utf-8-sig").splitlines():

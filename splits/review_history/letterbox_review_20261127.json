@@ -1,0 +1,13 @@
+{
+  "method": "assistant_visual_inspection",
+  "date": "2026-11-27",
+  "pairs_inspected": 178,
+  "new_decisions": {
+    "different": 174,
+    "unsure": 2,
+    "confirmed": 2
+  },
+  "criteria": "lesion configuration, mucosal folds, vessel branches; shape/black borders alone are insufficient",
+  "limitations": "No verified patient-level independence; unsure links protected conservatively.",
+  "archive_sha256": "6126b55cfda8f9da248d982be7a890b50af4f2f0d68f088b60bc6ed660501358"
+}

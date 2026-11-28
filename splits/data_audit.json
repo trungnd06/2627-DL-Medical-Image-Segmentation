@@ -1,0 +1,43 @@
+{
+  "schema_version": 2,
+  "status": "screening_checked",
+  "operation": "audit_existing_splits_no_repartition",
+  "split_counts": {
+    "train": 700,
+    "val": 150,
+    "test": 150,
+    "external": 612
+  },
+  "coverage_valid": true,
+  "source_files_verified": 3224,
+  "source_content_sha256": "75133e8acfaceb047b88d3e85075c3b039b2d828f7742e3e78f35008ea56771c",
+  "hash_preprocessing": "centered_letterbox_lanczos_v2",
+  "pillow_version": "12.0.0",
+  "split_directory": "splits",
+  "split_sha256": {
+    "kvasir_train.txt": "b45026d765daebcfd845a35d2abd39fd3c0a85cc7902e99306ce8d6f243db3ce",
+    "kvasir_val.txt": "2bbcc3ac6187866613be56c134cd321516cc79d4821c79dc3cd7608091a9fd13",
+    "kvasir_test.txt": "4498321db7e40483289d7b9d6194ad1e425a1fe5ccbd889bfd7263a986a90d2c",
+    "clinicdb_external.txt": "4c3434e908e6fb5972d6c3e86fc1da99ba032225045506764807847480c0df99"
+  },
+  "review_sha256": "7ff219ff848f0316eff104717b1114ea5d5da6964332ef7517a505e99d7bb23f",
+  "known_protected_pair_conflicts": [],
+  "protected_component_conflicts": [],
+  "cross_dataset_kvasir_still_internal": [],
+  "unresolved_internal_or_cross_pairs": 0,
+  "review_counts": {
+    "CVC-ClinicDB": {
+      "confirmed": 20,
+      "pending": 2124
+    },
+    "Kvasir-SEG": {
+      "confirmed": 10,
+      "different": 198,
+      "unsure": 9
+    },
+    "cross_dataset": {
+      "different": 129
+    }
+  },
+  "limitations": "Image-based review does not establish patient-level independence."
+}

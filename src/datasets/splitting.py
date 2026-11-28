@@ -1,7 +1,6 @@
 """Deterministic component-level splitting and conflict-safe artifact writing."""
 import json
 import random
-from collections import Counter
 from hashlib import sha256
 from itertools import combinations
 from pathlib import Path
@@ -82,7 +81,9 @@ def build_split_plan(fingerprints, exact_groups, review_rows, seed=42):
     return {"split_ids": split_ids, "split_targets": targets, "context": context, "seed": seed}
 
 
-def write_split_artifacts(project_root, rows_by_dataset, fingerprints, review_rows, plan):
+
+
+def write_split_artifacts(project_root, rows_by_dataset, fingerprints, review_rows, plan, split_dir=None):
     """Verify sources and reject conflicts before writing any split TXT."""
     validate_split_plan(plan=plan['split_ids'], **plan['context'])
     PROJECT_ROOT = Path(project_root)
@@ -106,7 +107,11 @@ def write_split_artifacts(project_root, rows_by_dataset, fingerprints, review_ro
             if sha256((DATA_DIR / dataset / relative).read_bytes()).hexdigest() != digest:
                 raise ValueError(f'Source checksum mismatch: {dataset}/{relative}')
     print('Source manifest verified: 3224 image/mask files')
-    SPLIT_DIR = PROJECT_ROOT / 'splits'
+    SPLIT_DIR = Path(split_dir) if split_dir is not None else PROJECT_ROOT / 'splits'
+    if not SPLIT_DIR.is_absolute():
+        SPLIT_DIR = PROJECT_ROOT / SPLIT_DIR
+    if not SPLIT_DIR.resolve().is_relative_to((PROJECT_ROOT / 'splits').resolve()):
+        raise ValueError('Split artifacts must stay inside the project splits directory')
     SPLIT_DIR.mkdir(parents=True, exist_ok=True)
     split_filenames = {'train': 'kvasir_train.txt', 'val': 'kvasir_val.txt', 'test': 'kvasir_test.txt', 'external': 'clinicdb_external.txt'}
     payloads = {}
@@ -152,7 +157,7 @@ def write_split_artifacts(project_root, rows_by_dataset, fingerprints, review_ro
         'source_manifest_sha256': sha256(source_manifest_path.read_bytes()).hexdigest(),
         'split_seed': SPLIT_SEED,
         'ratios': [0.7, 0.15, 0.15],
-        'algorithm': 'sorted_components_seeded_shuffle_size_desc_largest_remaining_capacity_v1',
+        'algorithm': plan.get('algorithm', 'sorted_components_seeded_shuffle_size_desc_largest_remaining_capacity_v1'),
         'mask_threshold': MASK_THRESHOLD,
         'screening': {'hash_preprocessing': HASH_PREPROCESSING, 'dhash_max': DHASH_MAX, 'phash_max': PHASH_MAX, 'rule': 'dhash OR phash plus preserved reviewed pairs'},
         'grouping': 'exact_hash + confirmed + unsure; transitive components',

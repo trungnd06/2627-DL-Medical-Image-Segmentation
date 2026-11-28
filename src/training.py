@@ -37,21 +37,9 @@ def select_device(requested='auto'):
     return device
 
 
-def _review_status(root):
-    """Older screening remains usable for debugging; label it provisional."""
-    manifest_path = root / 'splits/split_manifest.json'
-    current = False
-    if manifest_path.exists():
-        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-        current = manifest.get('screening', {}).get('hash_preprocessing') == HASH_PREPROCESSING
-    path = root / 'splits/duplicate_review.csv'
-    pending = 0
-    if path.exists():
-        with path.open(encoding='utf-8-sig', newline='') as stream:
-            pending = sum(row['scope'] != 'CVC-ClinicDB' and row['decision'] == 'pending'
-                          for row in csv.DictReader(stream))
-    return {'current_hash_method': current, 'pending_internal_or_cross': pending,
-            'ready_for_final_reporting': current and path.exists() and pending == 0}
+def _review_status(root, split_dir=None):
+    from .datasets.audit import current_review_status
+    return current_review_status(root, split_dir)
 
 
 def _verify_training_sources(root, loaders):
@@ -82,7 +70,8 @@ def _small_loaders(loaders, config, mode, samples):
     dataset.transform = loaders['val'].dataset.transform
     train_subset = Subset(dataset, indices)
     if mode == 'overfit':
-        eval_dataset = PolypDataset(dataset.root, 'train', dataset.transform, return_original_mask=True)
+        eval_dataset = PolypDataset(dataset.root, 'train', dataset.transform, return_original_mask=True,
+                                   split_dir=dataset.split_dir)
         eval_subset = Subset(eval_dataset, indices)
     else:
         eval_subset = Subset(loaders['val'].dataset, range(min(samples, len(loaders['val'].dataset))))
@@ -136,7 +125,12 @@ def run_training(project_root=None, config_path='configs/unet.yaml', *, mode='ov
                      'early_stopping_enabled': mode != 'overfit'}
     seed_everything(config['seed'])
     loaders = create_dataloaders(root, config)
+    split_directory = loaders['train'].dataset.split_dir
     source_files_verified = _verify_training_sources(root, loaders)
+    review_preflight = _review_status(root, split_directory)
+    if mode == 'full' and review_preflight.get('protected_component_conflict_count'):
+        raise ValueError('Known protected image groups cross frozen splits. '
+                         'Resolve the group conflicts before full training.')
     indices = None
     if mode != 'full':
         loaders, indices = _small_loaders(loaders, config, mode, samples)
@@ -165,7 +159,7 @@ def run_training(project_root=None, config_path='configs/unet.yaml', *, mode='ov
                                              stderr=subprocess.DEVNULL).strip())
     except (OSError, subprocess.CalledProcessError):
         commit, dirty = None, None
-    review = _review_status(root)
+    review = _review_status(root, split_directory)
     metadata = {'mode': mode, 'run_id': run_id, 'seed': config['seed'], 'commit': commit, 'tracked_changes': dirty,
                 'experiment_id': experiment_id, 'model_provenance': getattr(model, 'provenance', None),
                 'review_status': review, 'source_files_verified': source_files_verified,
@@ -177,7 +171,8 @@ def run_training(project_root=None, config_path='configs/unet.yaml', *, mode='ov
                 'counts': {name: len(loader.dataset) for name, loader in loaders.items()},
                 'selected_train_indices': indices, 'validation_role': 'same_training_subset' if mode == 'overfit' else 'held_out_validation',
                 'train_metric_resolution': 'padded_input_valid_pixels', 'val_metric_resolution': 'original_image',
-                'split_sha256': {p.name: file_sha256(p) for p in sorted((root / 'splits').glob('*.txt'))},
+                'split_directory': split_directory.relative_to(root).as_posix(),
+                'split_sha256': {p.name: file_sha256(p) for p in sorted(split_directory.glob('*.txt'))},
                 'review_sha256': file_sha256(root / 'splits/duplicate_review.csv') if (root / 'splits/duplicate_review.csv').exists() else None,
                 'source_manifest_sha256': file_sha256(root / 'data/dataset_manifest.json'),
                 'source_code_sha256': {p.relative_to(root).as_posix(): file_sha256(p) for parent in ('src', 'scripts', 'configs')

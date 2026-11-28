@@ -19,6 +19,7 @@ data:
     horizontal_flip: 0.5
     vertical_flip: 0.5
     rotate90: true
+  split_dir: splits
 loader:
   batch_size: 8
   num_workers: 0
