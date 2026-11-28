@@ -1,5 +1,8 @@
 # Pipeline thực hiện Đề tài 2 — Phân đoạn ảnh y tế
 
+Notebook 01–05 và toàn bộ thí nghiệm dùng duy nhất bộ split cố định tại `splits/`. Các danh sách ID được theo dõi bằng Git; không tự chia lại trước mỗi lượt train.
+
+
 ## 1. Phạm vi và yêu cầu
 
 **Bài toán:** phân đoạn polyp trong ảnh nội soi. Đầu vào là ảnh RGB; đầu ra là mask nhị phân cùng kích thước ảnh gốc, với `1 = polyp`, `0 = nền`.
@@ -47,7 +50,15 @@ Bài tập tập trung vào bốn câu hỏi:
 3. Dice, Focal và Tversky ảnh hưởng thế nào đến mức chồng lấp, bỏ sót và dự đoán thừa?
 4. Các mô hình giữ được hiệu năng ra sao trên ClinicDB, và SAM không fine-tune hoạt động thế nào với từng loại prompt?
 
-Chia công việc cho ba thành viên, ghi người phụ trách và người đọc chéo từng phần. Có thể phân công: (1) dữ liệu và U-Net; (2) pretrained U-Net và SegFormer; (3) loss, SAM và tổng hợp đánh giá. Cả nhóm dùng chung split, metric và quy tắc chọn checkpoint.
+Phân công phụ trách và đọc chéo:
+
+| Thành viên | Phần phụ trách | Người đọc chéo |
+| --- | --- | --- |
+| Nguyễn Đức Trung | U-Net baseline | Phạm Sỹ Toàn |
+| Lê Minh Đức | Mô hình Transformer | Nguyễn Đức Trung |
+| Phạm Sỹ Toàn | Thí nghiệm loss và trực quan hóa | Lê Minh Đức |
+
+Dữ liệu, split, metric và quy tắc chọn checkpoint dùng chung cho cả nhóm. Bảng trên xác định trách nhiệm phụ trách; đóng góp thực tế được tổng hợp riêng trong báo cáo cuối kỳ.
 
 ### Bước 2 — Kiểm tra dữ liệu và cố định split
 
@@ -132,6 +143,8 @@ Trước khi train đủ tập, cho mô hình học thử trên 4–8 ảnh, t�
 
 Sau khi pipeline hoạt động, chạy M1 và lưu checkpoint theo validation Dice. Milestone tuần 3 phải có kết quả baseline thực tế, không chỉ mô tả kiến trúc.
 
+M1 dùng `configs/unet.yaml` và các danh sách tại `splits/`. Notebook 04 trình bày log, biểu đồ và overlay của lượt đã chạy; các mô hình tiếp theo phải dùng cùng danh sách split.
+
 **Sản phẩm:** mã U-Net tự cài, hình kiến trúc, log và checkpoint M1.
 
 ### Bước 5 — Pretrained U-Net M2 và ablation A1
@@ -139,6 +152,8 @@ Sau khi pipeline hoạt động, chạy M1 và lưu checkpoint theo validation D
 Dùng U-Net với encoder ResNet34 pretrained ImageNet, chẳng hạn qua thư viện `segmentation_models_pytorch`. Ghi thư viện/phiên bản, cấu hình decoder, nguồn weights và phần thư viện đảm nhiệm. Đầu ra một kênh logits, không có activation cuối trong mô hình train.
 
 M2 so với M1 hoàn thành yêu cầu so sánh tối thiểu, nhưng khác cả kiến trúc lẫn pretraining. Vì vậy, nếu đủ ngân sách, chạy A1 với **đúng toàn bộ kiến trúc encoder–decoder của M2**, encoder khởi tạo ngẫu nhiên.
+
+Notebook 05 dùng `configs/pretrained_unet.yaml` và `configs/pretrained_unet_random.yaml`; chỉ tổng hợp các lượt có checksum split khớp cùng M1.
 
 Trong cặp A1–M2, giữ split, preprocessing, augmentation, loss, lịch train và cách chọn checkpoint. Với từng seed, dùng cùng khởi tạo decoder để giảm yếu tố gây nhiễu; lưu cách khởi tạo. Chỉ thay nguồn khởi tạo encoder. Giữ chế độ fine-tuning toàn bộ ở cả hai.
 
@@ -155,6 +170,19 @@ Dùng cùng split, độ phân giải ảnh đầu vào CNN/SegFormer, augmentat
 Kết luận về các cấu hình đã thử trên dữ liệu này; không suy rộng một kết quả thành ưu thế của Transformer so với mọi CNN. Không cần thêm TransUNet để hoàn thành mục mở rộng kiến trúc.
 
 **Sản phẩm:** M3 và bảng so sánh M1/M2/M3.
+
+#### Kế hoạch triển khai M3
+
+1. **Khóa phiên bản dữ liệu.** Dùng `data.split_dir: splits` cho M1/M2/M3 và A1 nếu thực hiện. Kiểm tra `splits/data_audit.json`, không trộn số liệu với các lượt của bản chia ban đầu. Baseline M1/M2 phải được huấn luyện trên cùng phiên bản trước khi chốt bảng kiến trúc.
+2. **Chọn nguồn encoder.** Dự kiến dùng Transformers và checkpoint `nvidia/mit-b0`, vốn cung cấp encoder MiT-B0 pretrained ImageNet-1k. Khóa revision cụ thể và phiên bản thư viện sau khi kiểm tra tương thích; lưu nguồn, checksum và các khóa được nạp. Không thay bằng checkpoint đã fine-tune ADE20K rồi mô tả là chỉ pretrained ImageNet.
+3. **Cài `src/models/segformer.py`.** Tạo cấu hình segmentation một kênh, khởi tạo đầu giải mã mới và nạp trọng số pretrained chỉ cho encoder. Fine-tune toàn bộ mạng. Forward trả tensor logits; không truyền labels vào loss mặc định của thư viện, không sigmoid trong model. Nội suy logits decoder về kích thước input bằng bilinear, `align_corners=False`, để khớp mask và valid_mask trước loss.
+4. **Giữ preprocessing chung.** Dùng Dataset/letterbox 256×256 hiện có, RGB, mean/std ImageNet và augmentation lật/xoay. Không gọi image processor để resize hoặc normalize tensor lần thứ hai. Giữ nhãn 0/1; nếu có dùng processor với mask, phải tắt reduce_labels để tránh đổi nền thành ignore index. Metadata geometry vẫn dùng để bỏ padding trước đánh giá gốc.
+5. **Thêm `configs/segformer.yaml` và lựa chọn M3 trong bộ train.** Khởi đầu Adam LR 1e-4, batch 8, BCE+Dice 1:1, tối đa 200 epoch, cùng scheduler/early stopping và seed 42. Nếu cần giảm batch do VRAM, ghi thành cấu hình thực tế và kiểm tra tính công bằng của bảng. Chỉ tinh chỉnh LR bằng validation, với ngân sách được công bố.
+6. **Kiểm thử trước khi train đầy đủ.** Kiểm tra shape `[B,3,256,256] -> [B,1,256,256]`, gradient encoder/head hữu hạn, vùng padding không đóng góp loss, nạp/lưu checkpoint và khôi phục kích thước gốc. Kiểm tra encoder được nạp đúng, head khởi tạo mới; smoke test một epoch rồi học khớp vài ảnh không augmentation khi cần kiểm tra khả năng học.
+7. **Notebook 06.** Thiết lập môi trường, cấu hình, kiến trúc, lời gọi train M3, loss/Dice/IoU/LR, overlay và ô đọc lại kết quả. Mọi logic nằm trong module; notebook không chứa bản sao vòng train. Kết quả lưu riêng `results/M3/`, gồm cấu hình, nguồn weights, checkpoint, số tham số, thời gian và VRAM.
+8. **So sánh và chốt thí nghiệm.** Tổng hợp validation M1/M2/M3 theo cùng split, seed và quy tắc checkpoint; phân tích từng ảnh và theo kích thước polyp khi có đủ số mẫu. Sau khi khóa cấu hình, đánh giá trên Kvasir test và ClinicDB ở kích thước gốc. Nếu chỉ chạy một seed, ghi rõ chưa ước lượng độ ổn định qua nhiều seed. Không suy rộng kết quả thành ưu thế chung của Transformer so với CNN.
+
+Nguồn tham khảo triển khai: [checkpoint MiT-B0](https://huggingface.co/nvidia/mit-b0), [tài liệu SegFormer](https://huggingface.co/docs/transformers/model_doc/segformer), [cấu hình preprocessing encoder](https://huggingface.co/nvidia/mit-b0/raw/main/preprocessor_config.json). Mục này là kế hoạch; chưa triển khai hoặc chạy M3.
 
 ### Bước 7 — So sánh loss L1–L3
 
