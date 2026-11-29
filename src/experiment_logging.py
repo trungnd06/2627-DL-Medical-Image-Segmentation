@@ -29,7 +29,7 @@ def _digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def export_tensorboard(project_root, models=('M1', 'M2', 'A1'), output_dir='logs/tensorboard'):
+def export_tensorboard(project_root, models=('M1', 'M2', 'M3', 'A1'), output_dir='logs/tensorboard'):
     """Explicit CSV replay; event timestamps represent export time, not past training.
 
     Repeated exports of unchanged input are skipped to avoid duplicate curves.

@@ -22,9 +22,9 @@ def saved_run(root, experiment, name, split='splits', status='complete', mismatc
         hashes['kvasir_train.txt'] = '0' * 64
     directory = root / 'results' / experiment / name
     directory.mkdir(parents=True)
-    model = {'name': 'unet' if experiment == 'M1' else 'pretrained_unet'}
+    model = {'name': 'unet' if experiment == 'M1' else 'segformer' if experiment == 'M3' else 'pretrained_unet'}
     if experiment != 'M1':
-        model['encoder_weights'] = 'imagenet' if experiment == 'M2' else None
+        model['encoder_weights'] = 'imagenet' if experiment in ('M2', 'M3') else None
     config = {'seed': 42, 'model': model, 'data': {}, 'loader': {},
               'training': {}, 'evaluation': {}}
     if split != 'splits':
@@ -90,6 +90,17 @@ class ComparisonTests(unittest.TestCase):
             self.assertIn('| Validation Dice | 0.8500 |', table)
             self.assertIn('| Validation IoU | 0.7500 |', table)
             self.assertIn('| Số ảnh train / validation | 700 / 2 |', table)
+
+    def test_m3_selection_and_architecture_table_keep_legacy_table_separate(self):
+        with temporary_workspace() as root:
+            expected = saved_run(root, 'M3', '20260101_complete')
+            saved_run(root, 'M3', '20260102_other_split', mismatched=True)
+            self.assertEqual(find_completed_run(root, 'M3'), expected)
+            report = compare_saved_runs(root, experiments=('M1', 'M2', 'M3'))
+            self.assertIn('| M3 | 20260101_complete |', report)
+            self.assertNotIn('20260102_other_split', report)
+            self.assertTrue((root / 'results/tables/M1_M2_M3_validation.md').is_file())
+            self.assertFalse((root / 'results/tables/M1_M2_A1_validation.md').exists())
 
 
 if __name__ == '__main__':

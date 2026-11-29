@@ -141,6 +141,7 @@ def _plot_validation_curves(runs, path, *, title, note):
         axis.legend()
     figure.supxlabel(note, fontsize=9)
     path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
     figure.savefig(path, dpi=160)
     return path
 
@@ -153,6 +154,97 @@ def plot_ablation_curves(a1_dir, m2_dir):
         title='A1 vs M2 — validation and learning-rate schedules',
         note='Stars: each model checkpoint selected by validation Dice. Curves stop at recorded epochs.',
     )
+
+
+def plot_architecture_curves(project_root, run_dirs, *, split_dir='splits'):
+    """Overlay the three completed validation histories with shared controls."""
+    from .model_analysis import architecture_runs
+    directories, _ = architecture_runs(project_root, run_dirs, split_dir)
+    path = Path(project_root) / 'results/figures/M1_M2_M3_learning_curves.png'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return _plot_validation_curves(
+        [(directories[name], name, color) for name, color in
+         (('M1', '#1768ac'), ('M2', '#e67700'), ('M3', '#397d43'))], path,
+        title='M1 / M2 / M3 — validation and learning-rate schedules',
+        note='Stars: best checkpoint by validation Dice. Each curve ends at its recorded final epoch.')
+
+
+def save_segformer_architecture(path):
+    """Schematic of the actual B0 encoder and 256-channel MLP decode head."""
+    canvas = Image.new('RGB', (1100, 380), 'white')
+    draw = ImageDraw.Draw(canvas)
+    draw.text((18, 12), 'M3 SegFormer-B0 | MiT-B0 ImageNet encoder + new binary decode head | input 256 x 256', fill='black')
+    for index, (channels, size) in enumerate(((32, 64), (64, 32), (160, 16), (256, 8))):
+        x = 20 + index * 265
+        draw.rectangle((x, 55, x + 235, 115), fill='#dceaff', outline='navy')
+        draw.text((x + 10, 65), f'Stage {index+1}: {channels} x {size} x {size}', fill='black')
+        draw.text((x + 10, 85), 'Overlap patch + 2 Transformer blocks', fill='black')
+        if index < 3:
+            draw.line((x+235, 85, x+265, 85), fill='navy', width=2)
+        draw.line((x+117, 115, x+117, 160), fill='gray', width=2)
+        draw.rectangle((x, 160, x + 235, 205), fill='#dcffdf', outline='green')
+        draw.text((x + 10, 170), 'Linear project -> 256 channels', fill='black')
+        draw.text((x + 10, 185), 'Bilinear -> 64 x 64', fill='black')
+        draw.line((x+117, 205, 540, 250), fill='green', width=2)
+    draw.rectangle((205, 250, 890, 290), fill='#ffe5c8', outline='brown')
+    draw.text((220, 260), 'Concat (1024) -> Conv1x1 (256) + BatchNorm + ReLU -> Dropout 0.1 -> Conv1x1 (1)', fill='black')
+    draw.text((205, 325), '1 x 64 x 64 logits -> bilinear (align_corners=False) -> 1 x 256 x 256 logits', fill='black')
+    draw.text((205, 350), 'Masked BCE + Dice | no sigmoid inside model | fine-tune encoder and decode head', fill='black')
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(path)
+    return path
+
+
+@torch.no_grad()
+def save_architecture_predictions(project_root, run_dirs, image_ids, *, split_dir='splits', device='cpu'):
+    """Same original validation images for all models, loaded sequentially offline."""
+    from .model_analysis import architecture_runs, load_checkpoint_model
+    from .datasets.dataset import create_dataloaders
+    directories, summaries = architecture_runs(project_root, run_dirs, split_dir)
+    config = summaries['M3']['config']
+    config['data']['split_dir'] = split_dir
+    dataset = create_dataloaders(project_root, config)['val'].dataset
+    positions = {f'{dataset.dataset_name}/{key}{dataset.extension}': i for i, key in enumerate(dataset.ids)}
+    if not image_ids or len(image_ids) != len(set(image_ids)) or any(key not in positions for key in image_ids):
+        raise ValueError('Choose unique IDs from the frozen validation split')
+    samples = [dataset[positions[key]] for key in image_ids]
+    width, height = 260, 230
+    canvas = Image.new('RGB', (5 * width, 40 + len(samples) * height), 'white')
+    draw = ImageDraw.Draw(canvas)
+    for column, label in enumerate(('Original RGB', 'Ground truth', 'M1 prediction', 'M2 prediction', 'M3 prediction')):
+        draw.text((column * width + 8, 8), label, fill='black')
+
+    def paste(panel, column, index):
+        panel = panel.copy()
+        panel.thumbnail((width - 12, height - 42), Image.Resampling.BILINEAR)
+        canvas.paste(panel, (column * width + (width - panel.width) // 2, 72 + index * height))
+
+    originals = []
+    for index, sample in enumerate(samples):
+        with Image.open(Path(project_root) / 'data' / sample['image_id'].split('/')[0] / 'images' /
+                        sample['image_id'].split('/')[1]) as source:
+            image = source.convert('RGB')
+        originals.append(image)
+        mask = sample['original_mask'][0].to(torch.uint8).mul(255)
+        gt = Image.fromarray(mask.numpy(), mode='L')
+        draw.text((6, 40 + index * height), sample['image_id'].split('/')[1], fill='black')
+        paste(image, 0, index)
+        paste(overlay(image, gt), 1, index)
+    for column, name in enumerate(('M1', 'M2', 'M3'), start=2):
+        model = load_checkpoint_model(directories[name], device)
+        for index, sample in enumerate(samples):
+            logits = model(sample['image'][None].to(device))
+            native = restore_original_logits(logits, [sample['geometry']])[0]
+            mask = native.sigmoid().ge(config['evaluation']['threshold'])[0, 0].cpu().to(torch.uint8).mul(255)
+            paste(overlay(originals[index], Image.fromarray(mask.numpy(), mode='L')), column, index)
+            draw.text((column * width + 8, 55 + index * height),
+                      f"Dice: {summaries[name]['scores'][sample['image_id']]:.4f}", fill='black')
+        del model
+    path = Path(project_root) / 'results/figures/M1_M2_M3_validation_examples.png'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(path)
+    return path
 
 
 

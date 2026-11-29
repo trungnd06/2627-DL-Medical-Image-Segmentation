@@ -1,4 +1,4 @@
-"""Điều phối M1/M2/A1: kiểm tra nhanh và huấn luyện trên split cố định."""
+"""Điều phối M1/M2/M3/A1 trên split cố định."""
 
 import copy
 import csv
@@ -23,7 +23,7 @@ from .engine import run_epoch
 from .losses import BCEDiceLoss
 from .models.unet import UNet
 from .utils import load_config, seed_everything
-from .visualization import save_architecture, save_learning_curves, save_prediction_preview
+from .visualization import save_architecture, save_segformer_architecture, save_learning_curves, save_prediction_preview
 
 
 def select_device(requested='auto'):
@@ -105,15 +105,16 @@ def run_training(project_root=None, config_path='configs/unet.yaml', *, mode='ov
     if batch_size is not None:
         config['loader']['batch_size'] = batch_size
     model_name = config['model']['name']
-    if model_name not in ('unet', 'pretrained_unet') or config['model']['output_channels'] != 1:
-        raise ValueError('Expected binary unet or pretrained_unet')
-    experiment_id = 'M1' if model_name == 'unet' else ('M2' if config['model']['encoder_weights'] == 'imagenet' else 'A1')
+    if model_name not in ('unet', 'pretrained_unet', 'segformer') or config['model']['output_channels'] != 1:
+        raise ValueError('Expected a binary unet, pretrained_unet or segformer')
+    experiment_id = ('M1' if model_name == 'unet' else 'M3' if model_name == 'segformer'
+                     else 'M2' if config['model']['encoder_weights'] == 'imagenet' else 'A1')
     if settings['loss'] != 'bce_dice' or not settings['ignore_padding']:
-        raise ValueError('M1 requires bce_dice with ignore_padding=true')
+        raise ValueError('Training requires bce_dice with ignore_padding=true')
     if settings['optimizer'] != 'Adam' or settings['checkpoint_metric'] != 'val_dice':
-        raise ValueError('M1 requires Adam and checkpoint_metric=val_dice')
+        raise ValueError('Training requires Adam and checkpoint_metric=val_dice')
     if not config['evaluation']['original_resolution']:
-        raise ValueError('M1 validation must use original-resolution masks')
+        raise ValueError('Validation must use original-resolution masks')
     scheduler_config = settings['scheduler']
     if (scheduler_config['name'], scheduler_config['monitor'], scheduler_config['mode']) != ('ReduceLROnPlateau', 'val_dice', 'max'):
         raise ValueError('Expected ReduceLROnPlateau on val_dice in max mode')
@@ -138,10 +139,14 @@ def run_training(project_root=None, config_path='configs/unet.yaml', *, mode='ov
         torch.cuda.reset_peak_memory_stats(device)
     if model_name == 'unet':
         model = UNet(channels=config['model']['channels'], output_channels=1)
-    else:
+    elif model_name == 'pretrained_unet':
         from .models.pretrained_unet import PretrainedUNet
         model = PretrainedUNet(encoder_weights=config['model']['encoder_weights'],
             decoder_channels=config['model']['decoder_channels'], init_seed=config['seed'])
+    else:
+        from .models.segformer import SegFormer
+        options = {key: value for key, value in config['model'].items() if key not in ('name', 'output_channels')}
+        model = SegFormer(**options, init_seed=config['seed'])
     model = model.to(device)
     criterion = BCEDiceLoss(settings['bce_weight'], settings['dice_weight'])
     optimizer = torch.optim.Adam(model.parameters(), lr=settings['learning_rate'], weight_decay=settings['weight_decay'])
@@ -193,6 +198,8 @@ def run_training(project_root=None, config_path='configs/unet.yaml', *, mode='ov
         else:
             # Exact library representation; do not reuse the M1 architecture image.
             (output / 'architecture.txt').write_text(str(model), encoding='utf-8')
+            if model_name == 'segformer':
+                save_segformer_architecture(output / 'architecture.png')
         save_prediction_preview(model, loaders['val'].dataset, device, output / 'predictions_before.png',
                                 config['evaluation']['threshold'])
         for epoch in range(1, settings['max_epochs'] + 1):

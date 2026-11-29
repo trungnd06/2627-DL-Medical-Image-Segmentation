@@ -1,6 +1,6 @@
 # Pipeline thực hiện Đề tài 2 — Phân đoạn ảnh y tế
 
-Notebook 01–05 và toàn bộ thí nghiệm dùng duy nhất bộ split cố định tại `splits/`. Các danh sách ID được theo dõi bằng Git; không tự chia lại trước mỗi lượt train.
+Notebook 01–06 và toàn bộ thí nghiệm dùng duy nhất bộ split cố định tại `splits/`. Các danh sách ID được theo dõi bằng Git; không tự chia lại trước mỗi lượt train.
 
 
 ## 1. Phạm vi và yêu cầu
@@ -182,7 +182,7 @@ Kết luận về các cấu hình đã thử trên dữ liệu này; không suy
 7. **Notebook 06.** Thiết lập môi trường, cấu hình, kiến trúc, lời gọi train M3, loss/Dice/IoU/LR, overlay và ô đọc lại kết quả. Mọi logic nằm trong module; notebook không chứa bản sao vòng train. Kết quả lưu riêng `results/M3/`, gồm cấu hình, nguồn weights, checkpoint, số tham số, thời gian và VRAM.
 8. **So sánh và chốt thí nghiệm.** Tổng hợp validation M1/M2/M3 theo cùng split, seed và quy tắc checkpoint; phân tích từng ảnh và theo kích thước polyp khi có đủ số mẫu. Sau khi khóa cấu hình, đánh giá trên Kvasir test và ClinicDB ở kích thước gốc. Nếu chỉ chạy một seed, ghi rõ chưa ước lượng độ ổn định qua nhiều seed. Không suy rộng kết quả thành ưu thế chung của Transformer so với CNN.
 
-Nguồn tham khảo triển khai: [checkpoint MiT-B0](https://huggingface.co/nvidia/mit-b0), [tài liệu SegFormer](https://huggingface.co/docs/transformers/model_doc/segformer), [cấu hình preprocessing encoder](https://huggingface.co/nvidia/mit-b0/raw/main/preprocessor_config.json). Mục này là kế hoạch; chưa triển khai hoặc chạy M3.
+Nguồn tham khảo triển khai: [checkpoint MiT-B0](https://huggingface.co/nvidia/mit-b0), [tài liệu SegFormer](https://huggingface.co/docs/transformers/model_doc/segformer), [cấu hình preprocessing encoder](https://huggingface.co/nvidia/mit-b0/raw/main/preprocessor_config.json). M3 đã hoàn tất lượt full `20261129T002302Z_full_seed42_68e5c4` trên 700 train/150 validation: dừng epoch 71, chọn epoch 51, Dice 0.9017 và IoU 0.8440. Encoder khóa revision `80983a413c30d36a39c20203974ae7807835e2b4`, Transformers 5.0.0; nạp 192 khóa encoder và xác minh checksum. Notebook 06 có bảng M1/M2/M3, biểu đồ và phân tích kích thước ở seed 42; overlay chung ba mô hình đã có output trên sáu ảnh validation. Nhóm chủ động bỏ qua smoke test, không tính là phần còn thiếu. Test/external và lặp seed còn chờ các bước tiếp theo.
 
 ### Bước 7 — So sánh loss L1–L3
 

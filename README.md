@@ -4,7 +4,7 @@ Phân vùng polyp trong ảnh nội soi bằng học sâu. Dữ liệu gồm Kva
 
 Dự án dùng **một bộ split cố định tại `splits/`**: 700 ảnh Kvasir train, 150 validation, 150 test và 612 ảnh ClinicDB external. Các nhóm confirmed/unsure được giữ cùng tập theo quy trình rà ảnh. Không tự chia lại trước mỗi lượt train.
 
-Đã có U-Net tự cài M1, U-Net–ResNet34 ImageNet M2 và đối chứng encoder ngẫu nhiên A1. M1, M2 và A1 đã có kết quả huấn luyện trên cùng split hiện tại; các điểm đang báo cáo là validation, một seed. SegFormer, các loss mở rộng và SAM vẫn là phần dự kiến hoặc khung, chưa được coi là kết quả hoàn tất.
+Đã có kết quả huấn luyện U-Net tự cài M1, U-Net–ResNet34 ImageNet M2, đối chứng encoder ngẫu nhiên A1 và SegFormer-B0 M3 trên cùng split hiện tại. Các điểm đang báo cáo là validation, một seed. M3 đạt Dice 0.9017 và IoU 0.8440 tại epoch 51, dừng ở epoch 71; bảng và phân tích M1/M2/M3 nằm trong notebook 06. Các loss mở rộng và SAM vẫn là phần dự kiến hoặc khung.
 
 ## 1. Cấu trúc dự án
 
@@ -19,12 +19,13 @@ Medical-Image-Segmentation/
 │   ├── 02_prepare_data.ipynb         # Thống kê, rà gần trùng và kiểm tra split
 │   ├── 03_data_pipeline.ipynb        # Dataset, augmentation, batch và metric
 │   ├── 04_train_unet.ipynb           # Train M1, learning curves và dự đoán
-│   └── 05_train_pretrained_unet.ipynb # Train M2/A1 và so sánh validation
+│   ├── 05_train_pretrained_unet.ipynb # Train M2/A1 và so sánh validation
+│   └── 06_train_segformer.ipynb      # Train M3, so sánh CNN/SegFormer và phân tích ảnh
 ├── configs/                          # Một cấu hình cho mỗi thí nghiệm
 │   ├── unet.yaml                    # M1: U-Net khởi tạo ngẫu nhiên
 │   ├── pretrained_unet.yaml         # M2: encoder ResNet34 ImageNet
 │   ├── pretrained_unet_random.yaml  # A1: cùng kiến trúc, encoder ngẫu nhiên
-│   ├── segformer.yaml               # [khung] M3
+│   ├── segformer.yaml               # M3: encoder MiT-B0 ImageNet, decoder nhị phân
 │   └── sam.yaml                     # [khung] SAM và prompt
 ├── src/                              # Logic dùng chung
 │   ├── datasets/
@@ -42,7 +43,7 @@ Medical-Image-Segmentation/
 │   ├── models/
 │   │   ├── unet.py                  # U-Net tự cài M1
 │   │   ├── pretrained_unet.py       # U-Net–ResNet34 M2/A1
-│   │   ├── segformer.py             # [khung] M3
+│   │   ├── segformer.py             # SegFormer-B0, nạp encoder theo revision/checksum
 │   │   └── sam.py                   # [khung] SAM
 │   ├── training.py                  # Lượt train, scheduler và checkpoint
 │   ├── engine.py                    # Train/validation theo epoch
@@ -50,12 +51,13 @@ Medical-Image-Segmentation/
 │   ├── metrics.py                   # Dice/IoU và khôi phục kích thước gốc
 │   ├── visualization.py             # Kiến trúc, learning curves và overlay
 │   ├── comparison.py                # Chọn run theo checksum và bảng so sánh
+│   ├── model_analysis.py            # So sánh từng ảnh/nhóm kích thước và nạp checkpoint
 │   ├── experiment_logging.py        # Xuất CSV đã lưu thành TensorBoard
 │   └── utils.py                     # Cấu hình và seed
 ├── scripts/
 │   ├── prepare_data.py              # Chuẩn bị/kiểm tra dữ liệu từ terminal
 │   ├── preview_data.py              # Kiểm tra pipeline đầu vào
-│   ├── train.py                     # Train M1/M2/A1
+│   ├── train.py                     # Train M1/M2/M3/A1
 │   ├── export_tensorboard.py        # Tạo log TensorBoard, không train lại
 │   ├── evaluate.py                  # [khung] Đánh giá checkpoint
 │   ├── evaluate_sam.py              # [khung] Đánh giá SAM
@@ -95,7 +97,7 @@ conda activate medical-seg
 | File | Dùng khi nào? |
 | --- | --- |
 | `requirements.txt` | Chỉ tải/chuẩn bị dữ liệu, chạy notebook 01–02; không cần PyTorch |
-| `requirements-training.txt` | Chạy đầy đủ phần hiện có, gồm notebook 03–04; tự bao gồm file trên rồi thêm torch và PyYAML |
+| `requirements-training.txt` | Chạy notebook 03–06; tự bao gồm file trên và thêm PyTorch, SMP, Transformers, TensorBoard |
 
 **Không cần cài lần lượt cả hai.** Để chạy toàn bộ dự án hiện tại, chọn bản PyTorch phù hợp rồi cài `requirements-training.txt`.
 
@@ -117,6 +119,8 @@ Chọn **một** bản CPU hoặc CUDA phù hợp với phần cứng và driver
 
 Nếu chỉ chạy notebook 01–02: `python -m pip install -r requirements.txt` là đủ.
 
+M3 dùng `transformers==5.0.0`, `tokenizers==0.22.2` và `huggingface_hub==1.3.0`. Khi bổ sung M3 vào môi trường đang dùng, cài lại `requirements-training.txt` rồi restart kernel; không cần tạo lại môi trường hoặc chạy lại M1/M2/A1.
+
 ## 3. Chạy bằng notebook
 
 Mở repo, chọn kernel đã cài thư viện rồi chạy theo thứ tự:
@@ -128,14 +132,17 @@ Mở repo, chọn kernel đã cài thư viện rồi chạy theo thứ tự:
 | 03 | Kiểm tra DataLoader, letterbox, augmentation và metric |
 | 04 | Huấn luyện U-Net M1 hoặc đọc kết quả đã lưu |
 | 05 | Huấn luyện M2/A1 và đối chiếu với M1 trên cùng split |
+| 06 | Huấn luyện SegFormer-B0 M3 và so sánh M1/M2/M3 trên validation |
 
 Notebook 01 có thể truy cập Internet để xác minh nguồn ngay cả khi dữ liệu đã có. Notebook 02–03 chỉ dùng dữ liệu cục bộ; 02 kiểm tra và giữ nguyên các danh sách trong `splits/`. Clone repo phải lấy đủ bốn file TXT và các quyết định rà; không tạo lại danh sách chỉ từ seed.
 
-Các cell train độc lập, mặc định `RUN_M1 = False`, `RUN_M2 = False`, `RUN_A1 = False`. Muốn train mô hình nào, bật cờ của cell đó thành `True` rồi chạy riêng; đưa về `False` khi hoàn tất để xem lại. Mỗi lần gọi train tạo một thư mục mới. Chạy riêng các cell kết quả để đọc CSV/PNG sau khi restart kernel, không cần train hoặc nạp checkpoint.
+Các cell train độc lập, mặc định `RUN_M1 = False`, `RUN_M2 = False`, `RUN_A1 = False`, `RUN_M3 = False`. Muốn train mô hình nào, bật cờ của cell đó thành `True` rồi chạy riêng; đưa về `False` khi hoàn tất để xem lại. Mỗi lần gọi train tạo một thư mục mới. Chạy riêng các cell kết quả để đọc CSV/PNG sau khi restart kernel, không cần train hoặc nạp checkpoint.
 
 Cell kết quả chỉ chọn lượt full đã hoàn tất có checksum của cả bốn danh sách split khớp hiện tại. Có thể đặt `M1_RUN_DIR`, `M2_RUN_DIR`, `A1_RUN_DIR` thành đường dẫn tương đối để chọn run cụ thể. Đổi vị trí thư mục split không yêu cầu train lại nếu các ID/checksum được giữ nguyên. Metadata/checkpoint đã lưu được giữ nguyên thông tin nguồn gốc của lượt chạy.
 
 Trong notebook 05, M2 và A1 có cell train, bảng kết quả, learning curves và overlay riêng. Phần đối chứng vẽ chung validation loss/Dice/IoU/learning rate A1–M2 và kiểm tra cấu hình cùng hash khởi tạo decoder/head. Bảng chung M1–M2–A1 nằm tại `results/tables/M1_M2_A1_validation.md`. Mô hình chưa có kết quả tương thích sẽ được ghi là thiếu.
+
+Trong notebook 06, kiểm tra cấu hình rồi bật `RUN_SMOKE_M3` để thử một epoch. Sau khi kiểm tra log/VRAM, bật riêng `RUN_M3` để chạy full. Bảng chung `results/tables/M1_M2_M3_validation.md`, biểu đồ gộp và phân tích nhóm kích thước chỉ dùng các lượt hoàn tất trên cùng split. Có thể chọn run bằng `M3_RUN_DIR` và `RUN_DIRS`. Bật `PLOT_COMPARISON_PREDICTIONS` để nạp lần lượt ba checkpoint và tạo overlay trên cùng ảnh; thao tác này không tải pretrained weights hoặc train lại.
 
 ## 4. Chạy bằng terminal
 
@@ -155,6 +162,7 @@ python -m scripts.preview_data --project-root .
 python -m scripts.train --config configs/unet.yaml --mode full --quiet
 python -m scripts.train --config configs/pretrained_unet.yaml --mode full --quiet
 python -m scripts.train --config configs/pretrained_unet_random.yaml --mode full --quiet
+python -m scripts.train --config configs/segformer.yaml --mode full --quiet
 ```
 
 Chỉ chạy một trong hai lệnh prepare theo tình trạng dữ liệu. Kiểm tra một epoch với 8 mẫu bằng `--mode smoke --samples 8 --epochs 1`; đây không phải kết quả baseline. Kiểm tra khả năng học khớp vài ảnh bằng `--mode overfit --samples 8 --epochs 200`. Các lệnh train chỉ chạy khi được gọi, import module không tự train hoặc tải trọng số.
@@ -171,6 +179,8 @@ Cấu hình chung: batch size 8, Adam LR 1e-4, BCE + soft Dice trọng số 1:1,
 
 M2 dùng ResNet34 ImageNet1K V1 rồi fine-tune toàn bộ mạng. A1 cùng kiến trúc nhưng encoder random; decoder/head ban đầu được đối chiếu bằng hash. Lần tạo M2 đầu tiên có thể tải trọng số torchvision vào cache. ImageNet1K V1 là tên bộ trọng số pretrained.
 
+M3 dùng [MiT-B0 ImageNet của NVIDIA](https://huggingface.co/nvidia/mit-b0/tree/80983a413c30d36a39c20203974ae7807835e2b4), revision `80983a413c30d36a39c20203974ae7807835e2b4`; SHA-256 của `pytorch_model.bin` là `4af8348c2a802bf76115d34797ff5ce1d9f110bb8593c22d9b66d8bd7fa227fc`. Lần khởi tạo pretrained đầu tiên tải config và weights vào Hugging Face cache. Chỉ nạp encoder; decode head 256 kênh được khởi tạo mới, xuất một kênh logits và fine-tune cùng encoder. Không dùng checkpoint segmentation ADE20K hoặc image processor riêng. Đặt `model.local_files_only: true` nếu muốn chỉ dùng cache đã tải.
+
 | Tệp trong mỗi run | Nội dung |
 | --- | --- |
 | `best.pt`, `last.pt` | Mô hình, optimizer, scheduler, scaler và trạng thái ngẫu nhiên |
@@ -179,7 +189,7 @@ M2 dùng ResNet34 ImageNet1K V1 rồi fine-tune toàn bộ mạng. A1 cùng ki�
 | `learning_curves.png` | Loss/Dice/IoU train–validation và learning rate |
 | `predictions_before.png`, `predictions_best.png` | Minh họa trước train và tại checkpoint được chọn |
 | `config.yaml`, `metadata.json` | Cấu hình, thiết bị, phiên bản thư viện và checksum |
-| `architecture.png` hoặc `architecture.txt` | Kiến trúc M1 hoặc biểu diễn kiến trúc M2/A1 |
+| `architecture.png` hoặc `architecture.txt` | Sơ đồ M1/M3 hoặc biểu diễn chính xác kiến trúc thư viện |
 
 Sàng lọc SHA-256, RGB64, dHash/pHash chỉ hỗ trợ kiểm tra ảnh. Quyết định confirmed/unsure được bảo vệ theo nhóm; các cặp ClinicDB-only chưa rà hết vẫn được công bố vì toàn bộ nằm ở external. Kiểm tra mức ảnh không chứng minh độc lập theo bệnh nhân. Test và ClinicDB không dùng chọn checkpoint, loss, ngưỡng hoặc siêu tham số. Một lượt seed chưa đủ để ước lượng độ ổn định qua nhiều lần chạy.
 
@@ -203,4 +213,4 @@ python -m tensorboard.main --logdir logs/tensorboard
 
 Event lưu dưới `logs/tensorboard/<model>/<run_id>/`. Đây là phát lại số liệu từ `history.csv`, timestamp phản ánh lúc xuất; không phải bằng chứng đã log trực tuyến trước đó. Xuất lại cùng đầu vào được bỏ qua; khi nguồn thay đổi, cần chọn thư mục xuất mới bằng `--output-dir`. Chia sẻ thư mục event hoặc quyền truy cập phù hợp cho giảng viên; chỉ mở viewer local chưa đáp ứng yêu cầu chia sẻ.
 
-Phần kỹ thuật M1/M2/A1 hiện có kết quả validation trên cùng split, một seed. Nhóm xác nhận chưa nộp proposal/milestone và chưa chia sẻ log; đây là các mục còn thiếu, không được coi là hoàn tất chỉ vì notebook đã chạy. Cần hoàn thiện các mốc theo template ACL và yêu cầu của giảng viên. Các phần test/external, mô hình mở rộng, báo cáo cuối, slide và công bố công cụ hỗ trợ thuộc công việc tiếp theo.
+Phần kỹ thuật M1/M2/M3/A1 hiện có kết quả validation trên cùng split, một seed. M3 đã xuất event TensorBoard cục bộ; việc chia sẻ log với giảng viên vẫn cần xác nhận. Nhóm xác nhận chưa nộp proposal/milestone; các mục này không được coi là hoàn tất chỉ vì notebook đã chạy. Cần hoàn thiện các mốc theo template ACL và yêu cầu của giảng viên. Các phần test/external, loss mở rộng, SAM, báo cáo cuối, slide và công bố công cụ hỗ trợ thuộc công việc tiếp theo.

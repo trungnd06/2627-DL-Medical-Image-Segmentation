@@ -1,4 +1,4 @@
-"""Chạy M1 từ terminal; logic nằm trong src.training."""
+"""Chạy M1/M2/M3/A1 từ terminal; logic nằm trong src.training."""
 
 import argparse
 import sys
@@ -11,7 +11,7 @@ from src.training import run_training
 
 
 def main():
-    parser = argparse.ArgumentParser(description='M1 U-Net: smoke, overfit or full training')
+    parser = argparse.ArgumentParser(description='Segmentation models: smoke, overfit or full training')
     parser.add_argument('--project-root', default='.')
     parser.add_argument('--config', default='configs/unet.yaml')
     parser.add_argument('--mode', choices=('smoke', 'overfit', 'full'), default='overfit')

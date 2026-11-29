@@ -10,8 +10,8 @@ from statistics import mean, median
 def find_completed_run(project_root, experiment, *, split_dir='splits', run_dir=None):
     """Select a completed run by frozen split checksums, independent of storage location."""
     root = Path(project_root).resolve()
-    if experiment not in ('M1', 'M2', 'A1'):
-        raise ValueError('Expected experiment M1, M2 or A1')
+    if experiment not in ('M1', 'M2', 'M3', 'A1'):
+        raise ValueError('Expected experiment M1, M2, M3 or A1')
     split_dir = split_dir or 'splits'
     filenames = ('kvasir_train.txt', 'kvasir_val.txt', 'kvasir_test.txt', 'clinicdb_external.txt')
     expected_hashes = {name: sha256((root / split_dir / name).read_bytes()).hexdigest() for name in filenames}
@@ -23,6 +23,7 @@ def find_completed_run(project_root, experiment, *, split_dir='splits', run_dir=
         config = load_config(directory / 'config.yaml')
         model = config['model']
         actual_experiment = ('M1' if model['name'] == 'unet' else
+                             'M3' if model['name'] == 'segformer' else
                              'M2' if model['name'] == 'pretrained_unet' and model.get('encoder_weights') == 'imagenet' else
                              'A1' if model['name'] == 'pretrained_unet' and model.get('encoder_weights') is None else None)
         return (actual_experiment == experiment
@@ -129,11 +130,14 @@ def ablation_table(a1_dir, m2_dir):
     return result
 
 
-def compare_saved_runs(project_root, *, split_dir='splits', run_dirs=None):
+def compare_saved_runs(project_root, *, split_dir='splits', run_dirs=None,
+                       experiments=('M1', 'M2', 'A1')):
     """Report selected runs only when their data matches the frozen split checksums."""
     root = Path(project_root)
     selected = []
-    for experiment in ('M1', 'M2', 'A1'):
+    if not experiments or len(set(experiments)) != len(experiments):
+        raise ValueError('Select unique experiments')
+    for experiment in experiments:
         if run_dirs is not None and run_dirs.get(experiment) is None:
             continue
         directory = find_completed_run(root, experiment, split_dir=split_dir,
@@ -162,12 +166,12 @@ def compare_saved_runs(project_root, *, split_dir='splits', run_dirs=None):
         lines.append(f'\nA1/M2 decoder and head initialization match: {matched}.')
     lines.append('\nValidation only; no test/external inference. M1/M2 differ in architecture and pretraining.')
     if split_dir is not None:
-        missing = sorted({'M1', 'M2', 'A1'} - {item[0] for item in selected})
+        missing = sorted(set(experiments) - {item[0] for item in selected})
         lines.append(f'\nSplit directory: `{Path(split_dir).as_posix()}`.')
         if missing:
             lines.append(f"\nChưa có lượt hoàn tất được chọn trên phiên bản này: {', '.join(missing)}.")
     result = '\n'.join(lines)
-    output = root / 'results/tables/M1_M2_A1_validation.md'
+    output = root / 'results/tables' / ('_'.join(experiments) + '_validation.md')
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(result+'\n', encoding='utf-8')
     return result
