@@ -142,21 +142,10 @@ def analyze_architecture_runs(project_root, run_dirs, *, split_dir='splits'):
 def load_checkpoint_model(run_dir, device='cpu'):
     """Restore the trained state without requesting initialization weights."""
     import torch
-    from .models.unet import UNet
-    from .models.pretrained_unet import PretrainedUNet
-    from .models.segformer import SegFormer
+    from .models import build_model
 
     checkpoint = torch.load(Path(run_dir) / 'best.pt', map_location='cpu', weights_only=True)
     config = checkpoint['config']
-    options = config['model']
-    if options['name'] == 'unet':
-        model = UNet(channels=options['channels'], output_channels=1)
-    elif options['name'] == 'pretrained_unet':
-        model = PretrainedUNet(None, decoder_channels=options['decoder_channels'], init_seed=config['seed'])
-    elif options['name'] == 'segformer':
-        kwargs = {key: value for key, value in options.items() if key not in ('name', 'output_channels', 'encoder_weights')}
-        model = SegFormer(encoder_weights=None, **kwargs, init_seed=config['seed'])
-    else:
-        raise ValueError('Unsupported checkpoint model')
+    model = build_model(config['model'], config['seed'], pretrained=False)
     model.load_state_dict(checkpoint['model_state_dict'], strict=True)
     return model.to(device).eval()

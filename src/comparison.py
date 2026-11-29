@@ -5,6 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 from .utils import load_config
 from statistics import mean, median
+from .models import experiment_id as model_experiment_id
 
 
 def find_completed_run(project_root, experiment, *, split_dir='splits', run_dir=None):
@@ -21,11 +22,7 @@ def find_completed_run(project_root, experiment, *, split_dir='splits', run_dir=
         if metadata.get('mode') != 'full' or metadata.get('status') != 'complete':
             return False
         config = load_config(directory / 'config.yaml')
-        model = config['model']
-        actual_experiment = ('M1' if model['name'] == 'unet' else
-                             'M3' if model['name'] == 'segformer' else
-                             'M2' if model['name'] == 'pretrained_unet' and model.get('encoder_weights') == 'imagenet' else
-                             'A1' if model['name'] == 'pretrained_unet' and model.get('encoder_weights') is None else None)
+        actual_experiment = model_experiment_id(config['model'])
         return (actual_experiment == experiment
                 and metadata.get('experiment_id') in (None, experiment)
                 and metadata.get('split_sha256') == expected_hashes)
@@ -42,6 +39,13 @@ def find_completed_run(project_root, experiment, *, split_dir='splits', run_dir=
         if matches(metadata_path.parent):
             return metadata_path.parent
     return None
+
+
+def select_completed_runs(project_root, experiments, *, run_dirs=None, split_dir='splits'):
+    """Resolve explicit selections, or the latest matching run for each model."""
+    choices = run_dirs or {}
+    return {name: find_completed_run(project_root, name, split_dir=split_dir, run_dir=choices.get(name))
+            for name in experiments}
 
 
 def load_run_summary(run_dir):
@@ -135,27 +139,26 @@ def compare_saved_runs(project_root, *, split_dir='splits', run_dirs=None,
     """Report selected runs only when their data matches the frozen split checksums."""
     root = Path(project_root)
     selected = []
-    if not experiments or len(set(experiments)) != len(experiments):
+    if (not experiments or len(set(experiments)) != len(experiments)
+            or set(experiments) - {'M1', 'M2', 'M3', 'A1'}):
         raise ValueError('Select unique experiments')
     for experiment in experiments:
         if run_dirs is not None and run_dirs.get(experiment) is None:
             continue
         directory = find_completed_run(root, experiment, split_dir=split_dir,
                                        run_dir=run_dirs.get(experiment) if run_dirs is not None else None)
-        if directory is not None:
-            meta = json.loads((directory / 'metadata.json').read_text(encoding='utf-8'))
-            config = load_config(directory / 'config.yaml')
-            with (directory / 'best_val_metrics.csv').open(encoding='utf-8-sig') as source:
-                rows = list(csv.DictReader(source))
-            data_signature = {**config['data'], 'split_dir': Path(split_dir or 'splits').as_posix()}
-            signature = {'splits': meta['split_sha256'], 'data':data_signature, 'loader':config['loader'],
-                         'seed':config['seed'], 'training':config['training'], 'evaluation':config['evaluation']}
-            selected.append((experiment, meta, signature, rows))
+        if directory is None:
+            continue
+        summary = load_run_summary(directory)
+        meta, config = summary['metadata'], summary['config']
+        data_signature = {**config['data'], 'split_dir': Path(split_dir or 'splits').as_posix()}
+        signature = {'splits': meta['split_sha256'], 'data': data_signature, 'loader': config['loader'],
+                     'seed': config['seed'], 'training': config['training'], 'evaluation': config['evaluation']}
+        selected.append((experiment, meta, signature, summary))
     lines = ['| Model | Run | Best epoch | Val Dice | Val IoU | Parameters | Seconds | Review |',
              '| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |']
-    for experiment, meta, _, rows in selected:
-        iou = sum(float(row['iou']) for row in rows) / len(rows)
-        lines.append(f"| {experiment} | {meta['run_id']} | {meta['best_epoch']} | {meta['best_dice']:.4f} | {iou:.4f} | {meta['parameters']} | {meta['elapsed_seconds']:.1f} | {'checked' if meta['review_status']['ready_for_final_reporting'] else 'provisional'} |")
+    for experiment, meta, _, summary in selected:
+        lines.append(f"| {experiment} | {meta['run_id']} | {meta['best_epoch']} | {summary['dice']:.4f} | {summary['iou']:.4f} | {meta['parameters']} | {meta['elapsed_seconds']:.1f} | {'checked' if meta['review_status']['ready_for_final_reporting'] else 'provisional'} |")
     if not selected:
         lines.append('\nNo completed full runs found.')
     elif any(item[2] != selected[0][2] for item in selected[1:]):

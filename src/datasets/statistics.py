@@ -145,6 +145,16 @@ def load_panels(data_dir, dataset, filename):
     overlay = Image.composite(Image.blend(image, red, 0.4), image, mask)
     return (image, mask, overlay)
 
+
+def sample_canvas(data_dir, dataset, filename):
+    """One original RGB/mask/overlay row for notebook 01, using Pillow only."""
+    canvas = Image.new('RGB', (960, 280), 'white')
+    for index, panel in enumerate(load_panels(data_dir, dataset, filename)):
+        panel = panel.convert('RGB')
+        panel.thumbnail((320, 280), Image.Resampling.BILINEAR if index != 1 else Image.Resampling.NEAREST)
+        canvas.paste(panel, (index * 320 + (320 - panel.width) // 2, (280 - panel.height) // 2))
+    return canvas
+
 def save_sample_figures(project_root, rows_by_dataset, output_dir):
     data_dir = Path(project_root) / "data"
     output_dir = Path(output_dir)

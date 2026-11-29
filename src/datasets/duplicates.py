@@ -267,6 +267,23 @@ def save_confirmed_groups(project_root, fingerprints, exact_groups, review_rows)
     return groups
 
 
+def select_review_pairs(candidates, *, scope='Kvasir-SEG', page=1, pair_id='', per_page=6):
+    """Select a stable review page or a single candidate without changing decisions."""
+    if per_page < 1 or page < 1:
+        raise ValueError('page and per_page must be positive')
+    if pair_id.strip():
+        selected = [row for row in candidates if row['pair_id'] == pair_id.strip().lower()]
+        if not selected:
+            raise ValueError('Unknown pair_id')
+        return selected
+    scoped = [row for row in candidates if row['scope'] == scope]
+    pages = (len(scoped) + per_page - 1) // per_page
+    if pages and page > pages:
+        raise ValueError(f'Expected page 1–{pages}')
+    offset = (page - 1) * per_page
+    return scoped[offset:offset + per_page]
+
+
 def draw_candidate_pairs(data_dir, pairs, panel_width=300, panel_height=165):
     row_height = panel_height + 36
     canvas = Image.new('RGB', (panel_width * 2, row_height * len(pairs)), 'white')

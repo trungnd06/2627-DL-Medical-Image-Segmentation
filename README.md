@@ -41,6 +41,7 @@ Medical-Image-Segmentation/
 │   │   ├── preview.py               # Hình kiểm tra preprocessing
 │   │   └── common.py                # Hằng số và tiện ích dữ liệu
 │   ├── models/
+│   │   ├── __init__.py              # Khởi tạo mô hình và nhận diện mã thí nghiệm
 │   │   ├── unet.py                  # U-Net tự cài M1
 │   │   ├── pretrained_unet.py       # U-Net–ResNet34 M2/A1
 │   │   ├── segformer.py             # SegFormer-B0, nạp encoder theo revision/checksum
@@ -52,6 +53,7 @@ Medical-Image-Segmentation/
 │   ├── visualization.py             # Kiến trúc, learning curves và overlay
 │   ├── comparison.py                # Chọn run theo checksum và bảng so sánh
 │   ├── model_analysis.py            # So sánh từng ảnh/nhóm kích thước và nạp checkpoint
+│   ├── notebook_support.py          # Hiển thị kết quả, hình và bảng dùng chung
 │   ├── experiment_logging.py        # Xuất CSV đã lưu thành TensorBoard
 │   └── utils.py                     # Cấu hình và seed
 ├── scripts/

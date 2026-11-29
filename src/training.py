@@ -21,7 +21,7 @@ from .datasets.dataset import PolypDataset, collate_samples, create_dataloaders
 from .datasets.duplicates import HASH_PREPROCESSING
 from .engine import run_epoch
 from .losses import BCEDiceLoss
-from .models.unet import UNet
+from .models import build_model, experiment_id as model_experiment_id
 from .utils import load_config, seed_everything
 from .visualization import save_architecture, save_segformer_architecture, save_learning_curves, save_prediction_preview
 
@@ -107,8 +107,7 @@ def run_training(project_root=None, config_path='configs/unet.yaml', *, mode='ov
     model_name = config['model']['name']
     if model_name not in ('unet', 'pretrained_unet', 'segformer') or config['model']['output_channels'] != 1:
         raise ValueError('Expected a binary unet, pretrained_unet or segformer')
-    experiment_id = ('M1' if model_name == 'unet' else 'M3' if model_name == 'segformer'
-                     else 'M2' if config['model']['encoder_weights'] == 'imagenet' else 'A1')
+    experiment_id = model_experiment_id(config['model'])
     if settings['loss'] != 'bce_dice' or not settings['ignore_padding']:
         raise ValueError('Training requires bce_dice with ignore_padding=true')
     if settings['optimizer'] != 'Adam' or settings['checkpoint_metric'] != 'val_dice':
@@ -137,17 +136,7 @@ def run_training(project_root=None, config_path='configs/unet.yaml', *, mode='ov
         loaders, indices = _small_loaders(loaders, config, mode, samples)
     if device.type == 'cuda':
         torch.cuda.reset_peak_memory_stats(device)
-    if model_name == 'unet':
-        model = UNet(channels=config['model']['channels'], output_channels=1)
-    elif model_name == 'pretrained_unet':
-        from .models.pretrained_unet import PretrainedUNet
-        model = PretrainedUNet(encoder_weights=config['model']['encoder_weights'],
-            decoder_channels=config['model']['decoder_channels'], init_seed=config['seed'])
-    else:
-        from .models.segformer import SegFormer
-        options = {key: value for key, value in config['model'].items() if key not in ('name', 'output_channels')}
-        model = SegFormer(**options, init_seed=config['seed'])
-    model = model.to(device)
+    model = build_model(config['model'], config['seed']).to(device)
     criterion = BCEDiceLoss(settings['bce_weight'], settings['dice_weight'])
     optimizer = torch.optim.Adam(model.parameters(), lr=settings['learning_rate'], weight_decay=settings['weight_decay'])
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(

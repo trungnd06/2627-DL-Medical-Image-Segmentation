@@ -45,7 +45,7 @@ class FixedSplitTests(unittest.TestCase):
             audit_fixed_splits(root,fingerprints,[],reviews)
             config=load_config(Path(__file__).resolve().parents[1]/'configs/unet.yaml')
             (root/'config.yaml').write_text(yaml.safe_dump(config),encoding='utf-8')
-            with patch('src.training.UNet',side_effect=AssertionError('Model must not be created')):
+            with patch('src.training.build_model',side_effect=AssertionError('Model must not be created')):
                 with self.assertRaisesRegex(ValueError,'protected image groups'):
                     run_training(root,'config.yaml',mode='full',device='cpu',progress=False)
 
