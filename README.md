@@ -4,7 +4,7 @@ Phân vùng polyp trong ảnh nội soi bằng học sâu. Dữ liệu gồm Kva
 
 Dự án dùng **một bộ split cố định tại `splits/`**: 700 ảnh Kvasir train, 150 validation, 150 test và 612 ảnh ClinicDB external. Các nhóm confirmed/unsure được giữ cùng tập theo quy trình rà ảnh. Không tự chia lại trước mỗi lượt train.
 
-Đã có kết quả huấn luyện U-Net tự cài M1, U-Net–ResNet34 ImageNet M2, đối chứng encoder ngẫu nhiên A1 và SegFormer-B0 M3 trên cùng split hiện tại. Các điểm đang báo cáo là validation, một seed. M3 đạt Dice 0.9017 và IoU 0.8440 tại epoch 51, dừng ở epoch 71; bảng và phân tích M1/M2/M3 nằm trong notebook 06. Các loss mở rộng và SAM vẫn là phần dự kiến hoặc khung.
+Đã có kết quả huấn luyện M1/M2/M3/A1 và ba thí nghiệm loss L1/L2/L3 trên cùng split hiện tại. Các điểm đang báo cáo là validation, seed 42. M3 đạt Dice 0.9017 và IoU 0.8440; bảng kiến trúc nằm trong notebook 06. Notebook 07 đối chiếu BCE+Dice, Dice, Focal và Tversky: M2 có Dice/IoU cao nhất, Focal có Precision cao nhất, Tversky có Recall cao nhất trong các lượt đã thử. SAM vẫn là phần dự kiến hoặc khung.
 
 ## 1. Cấu trúc dự án
 
@@ -20,11 +20,15 @@ Medical-Image-Segmentation/
 │   ├── 03_data_pipeline.ipynb        # Dataset, augmentation, batch và metric
 │   ├── 04_train_unet.ipynb           # Train M1, learning curves và dự đoán
 │   ├── 05_train_pretrained_unet.ipynb # Train M2/A1 và so sánh validation
-│   └── 06_train_segformer.ipynb      # Train M3, so sánh CNN/SegFormer và phân tích ảnh
+│   ├── 06_train_segformer.ipynb      # Train M3, so sánh CNN/SegFormer và phân tích ảnh
+│   └── 07_loss_ablation.ipynb        # Train L1/L2/L3, so sánh loss với M2
 ├── configs/                          # Một cấu hình cho mỗi thí nghiệm
 │   ├── unet.yaml                    # M1: U-Net khởi tạo ngẫu nhiên
 │   ├── pretrained_unet.yaml         # M2: encoder ResNet34 ImageNet
 │   ├── pretrained_unet_random.yaml  # A1: cùng kiến trúc, encoder ngẫu nhiên
+│   ├── loss_dice.yaml               # L1: U-Net–ResNet34 ImageNet + Dice
+│   ├── loss_focal.yaml              # L2: cùng mô hình + Binary Focal
+│   ├── loss_tversky.yaml            # L3: cùng mô hình + Tversky
 │   ├── segformer.yaml               # M3: encoder MiT-B0 ImageNet, decoder nhị phân
 │   └── sam.yaml                     # [khung] SAM và prompt
 ├── src/                              # Logic dùng chung
@@ -48,11 +52,12 @@ Medical-Image-Segmentation/
 │   │   └── sam.py                   # [khung] SAM
 │   ├── training.py                  # Lượt train, scheduler và checkpoint
 │   ├── engine.py                    # Train/validation theo epoch
-│   ├── losses.py                    # BCE + soft Dice, bỏ padding
+│   ├── losses.py                    # BCE+Dice, Dice, Focal, Tversky; bỏ padding
 │   ├── metrics.py                   # Dice/IoU và khôi phục kích thước gốc
 │   ├── visualization.py             # Kiến trúc, learning curves và overlay
 │   ├── comparison.py                # Chọn run theo checksum và bảng so sánh
 │   ├── model_analysis.py            # So sánh từng ảnh/nhóm kích thước và nạp checkpoint
+│   ├── loss_comparison.py           # Đối chứng loss, bốn metric và overlay cùng ảnh
 │   ├── notebook_support.py          # Hiển thị kết quả, hình và bảng dùng chung
 │   ├── experiment_logging.py        # Xuất CSV đã lưu thành TensorBoard
 │   └── utils.py                     # Cấu hình và seed
@@ -99,7 +104,7 @@ conda activate medical-seg
 | File | Dùng khi nào? |
 | --- | --- |
 | `requirements.txt` | Chỉ tải/chuẩn bị dữ liệu, chạy notebook 01–02; không cần PyTorch |
-| `requirements-training.txt` | Chạy notebook 03–06; tự bao gồm file trên và thêm PyTorch, SMP, Transformers, TensorBoard |
+| `requirements-training.txt` | Chạy notebook 03–07; tự bao gồm file trên và thêm PyTorch, SMP, Transformers, TensorBoard |
 
 **Không cần cài lần lượt cả hai.** Để chạy toàn bộ dự án hiện tại, chọn bản PyTorch phù hợp rồi cài `requirements-training.txt`.
 
@@ -135,6 +140,7 @@ Mở repo, chọn kernel đã cài thư viện rồi chạy theo thứ tự:
 | 04 | Huấn luyện U-Net M1 hoặc đọc kết quả đã lưu |
 | 05 | Huấn luyện M2/A1 và đối chiếu với M1 trên cùng split |
 | 06 | Huấn luyện SegFormer-B0 M3 và so sánh M1/M2/M3 trên validation |
+| 07 | Huấn luyện Dice L1, Focal L2, Tversky L3 và so sánh với M2 |
 
 Notebook 01 có thể truy cập Internet để xác minh nguồn ngay cả khi dữ liệu đã có. Notebook 02–03 chỉ dùng dữ liệu cục bộ; 02 kiểm tra và giữ nguyên các danh sách trong `splits/`. Clone repo phải lấy đủ bốn file TXT và các quyết định rà; không tạo lại danh sách chỉ từ seed.
 
@@ -144,7 +150,11 @@ Cell kết quả chỉ chọn lượt full đã hoàn tất có checksum của c
 
 Trong notebook 05, M2 và A1 có cell train, bảng kết quả, learning curves và overlay riêng. Phần đối chứng vẽ chung validation loss/Dice/IoU/learning rate A1–M2 và kiểm tra cấu hình cùng hash khởi tạo decoder/head. Bảng chung M1–M2–A1 nằm tại `results/tables/M1_M2_A1_validation.md`. Mô hình chưa có kết quả tương thích sẽ được ghi là thiếu.
 
-Trong notebook 06, kiểm tra cấu hình rồi bật `RUN_SMOKE_M3` để thử một epoch. Sau khi kiểm tra log/VRAM, bật riêng `RUN_M3` để chạy full. Bảng chung `results/tables/M1_M2_M3_validation.md`, biểu đồ gộp và phân tích nhóm kích thước chỉ dùng các lượt hoàn tất trên cùng split. Có thể chọn run bằng `M3_RUN_DIR` và `RUN_DIRS`. Bật `PLOT_COMPARISON_PREDICTIONS` để nạp lần lượt ba checkpoint và tạo overlay trên cùng ảnh; thao tác này không tải pretrained weights hoặc train lại.
+Trong notebook 06, kiểm tra cấu hình rồi bật `RUN_M3` để chạy full. Smoke là kiểm tra tùy chọn qua CLI; lượt M3 hiện tại đã hoàn tất và nhóm bỏ qua smoke. Bảng chung `results/tables/M1_M2_M3_validation.md`, biểu đồ gộp và phân tích nhóm kích thước chỉ dùng các lượt hoàn tất trên cùng split. Có thể chọn run bằng `M3_RUN_DIR` và `RUN_DIRS`. Bật `PLOT_COMPARISON_PREDICTIONS` để nạp lần lượt ba checkpoint và tạo overlay trên cùng ảnh; thao tác này không tải pretrained weights hoặc train lại.
+
+Notebook 07 dùng cùng môi trường, không cần thư viện mới. Kiểm tra cấu hình rồi bật riêng `RUN_L1`, `RUN_L2`, `RUN_L3` khi muốn train từng lượt full; mặc định đều `False`. Mỗi lượt bắt đầu lại từ ImageNet và decoder/head theo cùng seed, không tiếp tục checkpoint M2. Kết quả lưu riêng `results/L1/`, `results/L2/`, `results/L3/`. Dùng `L1_RUN_DIR`/`L2_RUN_DIR`/`L3_RUN_DIR` để đọc từng lượt; `RUN_DIRS` chọn các lượt cho bảng chung. Module kiểm tra cả cấu hình ngoài loss và hash khởi tạo encoder/decoder/head trước khi so sánh. Bật `PLOT_LOSS_PREDICTIONS` để tạo overlay bốn cấu hình trên cùng ảnh. Bảng/CSV/JSON lưu dưới `results/tables/M2_L1_L2_L3_*`, hình dưới `results/figures/M2_L1_L2_L3_*`; biểu đồ chung so Dice/IoU/Precision/Recall, không so độ lớn loss khác loại.
+
+Sau khi restart kernel notebook 07, chạy cell môi trường để thiết lập thư mục gốc trước các cell đọc kết quả; có thể bỏ qua toàn bộ cell train. Ba lượt L1/L2/L3 đã hoàn tất ở seed 42 và có output cùng nhận xét trong notebook.
 
 ## 4. Chạy bằng terminal
 
@@ -165,6 +175,11 @@ python -m scripts.train --config configs/unet.yaml --mode full --quiet
 python -m scripts.train --config configs/pretrained_unet.yaml --mode full --quiet
 python -m scripts.train --config configs/pretrained_unet_random.yaml --mode full --quiet
 python -m scripts.train --config configs/segformer.yaml --mode full --quiet
+
+# Ba lượt đối chứng loss, độc lập với M2
+python -m scripts.train --config configs/loss_dice.yaml --mode full --quiet
+python -m scripts.train --config configs/loss_focal.yaml --mode full --quiet
+python -m scripts.train --config configs/loss_tversky.yaml --mode full --quiet
 ```
 
 Chỉ chạy một trong hai lệnh prepare theo tình trạng dữ liệu. Kiểm tra một epoch với 8 mẫu bằng `--mode smoke --samples 8 --epochs 1`; đây không phải kết quả baseline. Kiểm tra khả năng học khớp vài ảnh bằng `--mode overfit --samples 8 --epochs 200`. Các lệnh train chỉ chạy khi được gọi, import module không tự train hoặc tải trọng số.

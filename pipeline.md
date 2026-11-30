@@ -1,6 +1,6 @@
 # Pipeline thực hiện Đề tài 2 — Phân đoạn ảnh y tế
 
-Notebook 01–06 và toàn bộ thí nghiệm dùng duy nhất bộ split cố định tại `splits/`. Các danh sách ID được theo dõi bằng Git; không tự chia lại trước mỗi lượt train.
+Notebook 01–07 và toàn bộ thí nghiệm dùng duy nhất bộ split cố định tại `splits/`. Các danh sách ID được theo dõi bằng Git; không tự chia lại trước mỗi lượt train.
 
 
 ## 1. Phạm vi và yêu cầu
@@ -204,6 +204,8 @@ Các hệ số trên là đề xuất khởi đầu. Nếu tinh chỉnh, chỉ d
 Giữ các yếu tố ngoài loss nhất quán, chọn checkpoint bằng validation Dice cho cả ba. Không so trực tiếp giá trị loss giữa các hàm để kết luận chất lượng.
 
 **Sản phẩm:** bảng Dice/IoU/Precision/Recall, cấu hình loss và phân tích dự đoán thừa/bỏ sót.
+
+L1/L2/L3 đã hoàn tất lượt full trên 700 train/150 validation ở seed 42, lần lượt chọn epoch 50/48/56 và dừng ở epoch 70/68/76. Dice tương ứng 0.8952/0.8927/0.8934, so với M2 0.9001; Focal có Precision cao nhất 0.9381, Tversky có Recall cao nhất 0.9325. Notebook `07_loss_ablation.ipynb` có biểu đồ, bảng bốn metric, phân tích từng loss và overlay chung năm ảnh sau loại ID lặp. Đã kiểm tra các điều kiện ngoài loss và hash khởi tạo trùng khớp. Kết quả mới thuộc validation một seed; test/ClinicDB và lặp seed còn ở giai đoạn sau.
 
 ### Bước 8 — SAM zero-shot S1–S2
 
