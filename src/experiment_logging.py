@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .comparison import find_completed_run
+from .models import EXPERIMENTS
 
 SCALAR_COLUMNS = {
     'loss/train': 'train_loss', 'loss/validation': 'val_loss',
@@ -29,7 +30,7 @@ def _digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def export_tensorboard(project_root, models=('M1', 'M2', 'M3', 'A1'), output_dir='logs/tensorboard'):
+def export_tensorboard(project_root, models=EXPERIMENTS, output_dir='logs/tensorboard'):
     """Explicit CSV replay; event timestamps represent export time, not past training.
 
     Repeated exports of unchanged input are skipped to avoid duplicate curves.

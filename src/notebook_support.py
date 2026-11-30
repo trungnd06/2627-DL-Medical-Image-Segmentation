@@ -100,3 +100,23 @@ def show_tensorboard_exports(project_root, models=('M1', 'M2', 'M3', 'A1')):
     if not exports:
         print('Chưa có lượt full hoàn tất khớp split.')
     return exports
+
+
+def show_loss_comparison(project_root, *, run_dirs=None):
+    from IPython.display import Markdown, display
+    from .loss_comparison import compare_loss_runs, plot_loss_comparison
+
+    report = compare_loss_runs(project_root, run_dirs=run_dirs)
+    display(Markdown(report['markdown']))
+    if not report['missing']:
+        display_image(plot_loss_comparison(project_root, run_dirs=run_dirs))
+    return report
+
+
+def show_loss_predictions(project_root, *, run_dirs=None, device='auto'):
+    from .loss_comparison import save_loss_predictions
+    from .training import select_device
+
+    path = save_loss_predictions(project_root, run_dirs=run_dirs, device=select_device(device))
+    display_image(path)
+    return path

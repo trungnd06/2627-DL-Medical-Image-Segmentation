@@ -14,7 +14,7 @@ from .datasets.common import file_sha256, save_csv
 MODELS = ('M1', 'M2', 'M3')
 
 
-def _split_ids(root, split_dir, filename):
+def split_image_ids(root, split_dir, filename):
     entries = [line.partition('#')[0].strip() for line in
                (root / split_dir / filename).read_text(encoding='utf-8-sig').splitlines()]
     entries = list(filter(None, entries))
@@ -32,7 +32,7 @@ def architecture_runs(project_root, run_dirs, split_dir='splits'):
     if set(run_dirs) != set(MODELS) or any(value is None for value in run_dirs.values()):
         raise ValueError('Select a completed run for each of M1/M2/M3')
     directories, summaries = {}, {}
-    ids = set(_split_ids(root, split_dir, 'kvasir_val.txt'))
+    ids = set(split_image_ids(root, split_dir, 'kvasir_val.txt'))
     for name in MODELS:
         directory = find_completed_run(root, name, split_dir=split_dir, run_dir=run_dirs[name])
         summary = load_run_summary(directory)
@@ -73,7 +73,7 @@ def analyze_architecture_runs(project_root, run_dirs, *, split_dir='splits'):
             gray = image.convert('L')
             return sum(gray.histogram()[threshold + 1:]) / (gray.width * gray.height)
 
-    train_ratios = [area_ratio(key) for key in _split_ids(root, split_dir, 'kvasir_train.txt')]
+    train_ratios = [area_ratio(key) for key in split_image_ids(root, split_dir, 'kvasir_train.txt')]
     nonempty = [value for value in train_ratios if value > 0]
     if len(nonempty) < 3:
         raise ValueError('Need at least three nonempty training masks for size tertiles')

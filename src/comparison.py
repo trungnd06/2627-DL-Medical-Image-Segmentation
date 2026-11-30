@@ -5,14 +5,14 @@ from hashlib import sha256
 from pathlib import Path
 from .utils import load_config
 from statistics import mean, median
-from .models import experiment_id as model_experiment_id
+from .models import EXPERIMENTS, experiment_id as model_experiment_id
 
 
 def find_completed_run(project_root, experiment, *, split_dir='splits', run_dir=None):
     """Select a completed run by frozen split checksums, independent of storage location."""
     root = Path(project_root).resolve()
-    if experiment not in ('M1', 'M2', 'M3', 'A1'):
-        raise ValueError('Expected experiment M1, M2, M3 or A1')
+    if experiment not in EXPERIMENTS:
+        raise ValueError(f'Expected one of {EXPERIMENTS}')
     split_dir = split_dir or 'splits'
     filenames = ('kvasir_train.txt', 'kvasir_val.txt', 'kvasir_test.txt', 'clinicdb_external.txt')
     expected_hashes = {name: sha256((root / split_dir / name).read_bytes()).hexdigest() for name in filenames}
@@ -22,7 +22,7 @@ def find_completed_run(project_root, experiment, *, split_dir='splits', run_dir=
         if metadata.get('mode') != 'full' or metadata.get('status') != 'complete':
             return False
         config = load_config(directory / 'config.yaml')
-        actual_experiment = model_experiment_id(config['model'])
+        actual_experiment = model_experiment_id(config['model'], config.get('training', {}).get('loss', 'bce_dice'))
         return (actual_experiment == experiment
                 and metadata.get('experiment_id') in (None, experiment)
                 and metadata.get('split_sha256') == expected_hashes)
@@ -65,7 +65,9 @@ def load_run_summary(run_dir):
             'scores': scores, 'history': history, 'best': best,
             'dice': mean(scores.values()), 'iou': mean(float(row['iou']) for row in rows),
             'median': median(scores.values()), 'low': sum(v < .5 for v in scores.values()),
-            'high': sum(v >= .9 for v in scores.values())}
+            'high': sum(v >= .9 for v in scores.values()),
+            **{key: mean(float(row[key]) for row in rows) for key in ('precision', 'recall')
+               if all(key in row for row in rows)}}
 
 
 def run_metrics_table(run_dir):
@@ -81,6 +83,8 @@ def run_metrics_table(run_dir):
         ('Validation loss tại best epoch', f"{float(best['val_loss']):.4f}"),
         ('Validation Dice', f"{summary['dice']:.4f}"),
         ('Validation IoU', f"{summary['iou']:.4f}"),
+        *[(f'Validation {key.title()}', f"{summary[key]:.4f}")
+          for key in ('precision', 'recall') if key in summary],
         ('Trung vị Dice', f"{summary['median']:.4f}"),
         ('Số ảnh Dice ≥ 0.9', summary['high']),
         ('Số ảnh Dice < 0.5', summary['low']),
@@ -140,7 +144,7 @@ def compare_saved_runs(project_root, *, split_dir='splits', run_dirs=None,
     root = Path(project_root)
     selected = []
     if (not experiments or len(set(experiments)) != len(experiments)
-            or set(experiments) - {'M1', 'M2', 'M3', 'A1'}):
+            or set(experiments) - set(EXPERIMENTS)):
         raise ValueError('Select unique experiments')
     for experiment in experiments:
         if run_dirs is not None and run_dirs.get(experiment) is None:

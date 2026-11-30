@@ -4,12 +4,13 @@ import argparse
 
 from src.datasets.common import find_project_root
 from src.experiment_logging import export_tensorboard
+from src.models import EXPERIMENTS
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project-root', default='.')
-    parser.add_argument('--models', nargs='+', choices=('M1', 'M2', 'M3', 'A1'), default=['M1', 'M2', 'M3', 'A1'])
+    parser.add_argument('--models', nargs='+', choices=EXPERIMENTS, default=list(EXPERIMENTS))
     parser.add_argument('--output-dir', default='logs/tensorboard')
     args = parser.parse_args()
     root = find_project_root(args.project_root)
