@@ -1,11 +1,20 @@
 """Compare completed validation runs without loading models or test data."""
 import csv
 import json
+import math
 from hashlib import sha256
 from pathlib import Path
 from .utils import load_config
 from statistics import mean, median
 from .models import EXPERIMENTS, experiment_id as model_experiment_id
+
+
+def common_run_settings(config, *, exclude_training=()):
+    """Compare semantic settings; frozen split hashes identify data, not paths."""
+    return {**{key: config[key] for key in ('seed', 'loader', 'evaluation')},
+            'data': {key: value for key, value in config['data'].items() if key != 'split_dir'},
+            'training': {key: value for key, value in config['training'].items()
+                         if key not in exclude_training}}
 
 
 def find_completed_run(project_root, experiment, *, split_dir='splits', run_dir=None):
@@ -55,19 +64,46 @@ def load_run_summary(run_dir):
         raise ValueError(f'Expected a completed full run: {run_dir}')
     with (run_dir / 'best_val_metrics.csv').open(encoding='utf-8-sig') as source:
         rows = list(csv.DictReader(source))
-    scores = {row['image_id']: float(row['dice']) for row in rows}
-    if len(scores) != len(rows) or not rows:
+    metrics = [key for key in ('dice', 'iou', 'precision', 'recall')
+               if rows and all(key in row for row in rows)]
+    if not {'dice', 'iou'} <= set(metrics):
+        raise ValueError('Per-image metrics require Dice and IoU')
+    per_image = {row['image_id']: {key: float(row[key]) for key in metrics} for row in rows}
+    if len(per_image) != len(rows) or not per_image or any(not key for key in per_image):
         raise ValueError('Per-image metrics must be nonempty with unique image IDs')
+    if any(not math.isfinite(value) or not 0 <= value <= 1
+           for scores in per_image.values() for value in scores.values()):
+        raise ValueError('Per-image metrics must be finite and in [0,1]')
+    if len(rows) != metadata['counts']['val']:
+        raise ValueError('Per-image metric count differs from recorded validation count')
+    averages = {key: mean(scores[key] for scores in per_image.values()) for key in metrics}
     with (run_dir / 'history.csv').open(encoding='utf-8-sig') as source:
         history = list(csv.DictReader(source))
-    best = next(row for row in history if int(row['epoch']) == metadata['best_epoch'])
+    epochs = [int(row['epoch']) for row in history]
+    if epochs != list(range(1, metadata['epochs_completed'] + 1)):
+        raise ValueError('History must contain every completed epoch exactly once')
+    best_epoch = metadata['best_epoch']
+    if best_epoch not in epochs:
+        raise ValueError('Best epoch is absent from history')
+    best = history[best_epoch - 1]
+    if (not math.isfinite(metadata['best_dice']) or abs(averages['dice'] - metadata['best_dice']) > 1e-6
+            or any(not math.isfinite(float(best[f'val_{key}']))
+                   or abs(averages[key] - float(best[f'val_{key}'])) > 1e-6
+                   for key in metrics if f'val_{key}' in best)):
+        raise ValueError('Per-image metrics disagree with best epoch history/metadata')
+    if all('val_dice' in row for row in history):
+        values = [float(row['val_dice']) for row in history]
+        if not all(math.isfinite(value) and 0 <= value <= 1 for value in values):
+            raise ValueError('Validation Dice history must be finite and in [0,1]')
+        if values.index(max(values)) + 1 != best_epoch:
+            raise ValueError('Best epoch must be the earliest maximum validation Dice')
+    scores = {key: values['dice'] for key, values in per_image.items()}
     return {'metadata': metadata, 'config': load_config(run_dir / 'config.yaml'),
+            'per_image': per_image, 'averages': averages,
             'scores': scores, 'history': history, 'best': best,
-            'dice': mean(scores.values()), 'iou': mean(float(row['iou']) for row in rows),
+            **averages,
             'median': median(scores.values()), 'low': sum(v < .5 for v in scores.values()),
-            'high': sum(v >= .9 for v in scores.values()),
-            **{key: mean(float(row[key]) for row in rows) for key in ('precision', 'recall')
-               if all(key in row for row in rows)}}
+            'high': sum(v >= .9 for v in scores.values())}
 
 
 def run_metrics_table(run_dir):
@@ -117,13 +153,14 @@ def ablation_table(a1_dir, m2_dir):
         ('Thời gian ghi nhận (phút)', [f"{s['metadata']['elapsed_seconds']/60:.2f}" for s in (a1, m2)])):
         rows.append(f'| {label} | {values[0]} | {values[1]} |')
     controls = a1['metadata']['split_sha256'] == m2['metadata']['split_sha256']
-    controls &= all(a1['config'][key] == m2['config'][key]
-                    for key in ('seed', 'data', 'loader', 'training', 'evaluation'))
+    controls &= common_run_settings(a1['config']) == common_run_settings(m2['config'])
     models = [{k: v for k, v in s['config']['model'].items() if k != 'encoder_weights'} for s in (a1, m2)]
     controls &= models[0] == models[1]
     provenance = [s['metadata']['model_provenance'] for s in (a1, m2)]
     same_head = all(provenance[0][key] == provenance[1][key]
                     for key in ('decoder_initial_sha256', 'head_initial_sha256'))
+    if not controls or not same_head:
+        raise ValueError('A1/M2 require matching non-encoder settings and initial decoder/head')
     rows += [f'\nĐiều kiện cấu hình và split trùng khớp: **{bool(controls)}**.',
              f'\nKhởi tạo decoder và lớp đầu ra trùng khớp: **{same_head}**.',
              f"\nChênh lệch M2 − A1: **{100*(m2['dice']-a1['dice']):.2f} điểm phần trăm Dice**, **{100*(m2['iou']-a1['iou']):.2f} điểm phần trăm IoU**."]
@@ -155,9 +192,7 @@ def compare_saved_runs(project_root, *, split_dir='splits', run_dirs=None,
             continue
         summary = load_run_summary(directory)
         meta, config = summary['metadata'], summary['config']
-        data_signature = {**config['data'], 'split_dir': Path(split_dir or 'splits').as_posix()}
-        signature = {'splits': meta['split_sha256'], 'data': data_signature, 'loader': config['loader'],
-                     'seed': config['seed'], 'training': config['training'], 'evaluation': config['evaluation']}
+        signature = {'splits': meta['split_sha256'], **common_run_settings(config)}
         selected.append((experiment, meta, signature, summary))
     lines = ['| Model | Run | Best epoch | Val Dice | Val IoU | Parameters | Seconds | Review |',
              '| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |']

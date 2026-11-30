@@ -164,7 +164,7 @@ Sau khi restart kernel notebook 07, chạy cell môi trường để thiết l�
 # Chưa có dữ liệu: tải, xác minh và chuẩn bị
 python -m scripts.prepare_data --project-root . --download
 
-# Đã có dữ liệu: kiểm tra lại, giữ split đã chốt
+# Đã có dữ liệu: kiểm tra lại, giữ split và tái tạo bảng thống kê
 python -m scripts.prepare_data --project-root .
 
 # Dataset, transforms và metric
@@ -230,4 +230,4 @@ python -m tensorboard.main --logdir logs/tensorboard
 
 Event lưu dưới `logs/tensorboard/<model>/<run_id>/`. Đây là phát lại số liệu từ `history.csv`, timestamp phản ánh lúc xuất; không phải bằng chứng đã log trực tuyến trước đó. Xuất lại cùng đầu vào được bỏ qua; khi nguồn thay đổi, cần chọn thư mục xuất mới bằng `--output-dir`. Chia sẻ thư mục event hoặc quyền truy cập phù hợp cho giảng viên; chỉ mở viewer local chưa đáp ứng yêu cầu chia sẻ.
 
-Phần kỹ thuật M1/M2/M3/A1 hiện có kết quả validation trên cùng split, một seed. M3 đã xuất event TensorBoard cục bộ; việc chia sẻ log với giảng viên vẫn cần xác nhận. Nhóm xác nhận chưa nộp proposal/milestone; các mục này không được coi là hoàn tất chỉ vì notebook đã chạy. Cần hoàn thiện các mốc theo template ACL và yêu cầu của giảng viên. Các phần test/external, loss mở rộng, SAM, báo cáo cuối, slide và công bố công cụ hỗ trợ thuộc công việc tiếp theo.
+Phần kỹ thuật bước 1–7 đã có kết quả validation M1/M2/M3/A1/L1/L2/L3 trên cùng split, seed 42. Cả bảy lượt đã có event TensorBoard cục bộ; việc chia sẻ log với giảng viên vẫn cần xác nhận. Nhóm xác nhận chưa nộp proposal/milestone; các mục này không được coi là hoàn tất chỉ vì notebook đã chạy. Cần hoàn thiện các mốc theo template ACL và yêu cầu của giảng viên. SAM, lặp seed theo ngân sách, test/external, báo cáo cuối, slide và công bố công cụ hỗ trợ thuộc công việc tiếp theo.

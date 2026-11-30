@@ -240,10 +240,6 @@ def load_review(project_root, near_candidates):
                 seen_ids.add(pair_id)
                 if decision != 'pending' or pair_id not in decisions:
                     decisions[pair_id] = (decision, row['note'] or '')
-    visual_review_updates = {'p-461f15ca4800': ('unsure', 'Codex visual review: similar polyp shape; insufficient matching tissue detail. Keep together conservatively at split time.'), 'p-52e6ab71dc03': ('unsure', 'Codex visual review: similar polyp shape; insufficient matching tissue detail. Keep together conservatively at split time.')}
-    for pair_id, decision in visual_review_updates.items():
-        if pair_id in candidate_by_id and decisions.get(pair_id, ('pending', ''))[0] == 'pending':
-            decisions[pair_id] = decision
     # Pending rows from a previous screening are not decisions and can disappear.
     unused_ids = sorted(key for key in set(decisions) - set(candidate_by_id)
                         if decisions[key][0] != "pending")

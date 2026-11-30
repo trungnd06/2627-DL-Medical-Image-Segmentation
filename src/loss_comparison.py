@@ -1,12 +1,9 @@
 """Controlled M2/L1/L2/L3 validation comparison, independent of training kernels."""
 
-import csv
 import json
-import math
 from pathlib import Path
-from statistics import mean
 
-from .comparison import load_run_summary, select_completed_runs
+from .comparison import load_run_summary, select_completed_runs, common_run_settings
 from .datasets.common import save_csv
 from .losses import loss_definition, LOSS_LABELS
 from .model_analysis import split_image_ids
@@ -18,10 +15,8 @@ LOSS_FIELDS = {'loss', 'loss_params', 'bce_weight', 'dice_weight'}
 
 
 def _common_config(config, split_dir):
-    return {'seed': config['seed'], 'model': config['model'],
-            'data': {**config['data'], 'split_dir': Path(split_dir).as_posix()},
-            'loader': config['loader'], 'evaluation': config['evaluation'],
-            'training': {key: value for key, value in config['training'].items() if key not in LOSS_FIELDS}}
+    return {**common_run_settings(config, exclude_training=LOSS_FIELDS), 'model': config['model'],
+            'data': {**config['data'], 'split_dir': Path(split_dir).as_posix()}}
 
 
 def validate_loss_configs(project_root):
@@ -68,16 +63,8 @@ def loss_runs(project_root, *, run_dirs=None, split_dir='splits', require_all=Tr
         summary = load_run_summary(directory)
         if set(summary['scores']) != ids or summary['metadata']['counts'] != {'train': train_count, 'val': len(ids)}:
             raise ValueError(f'{name}: counts or validation IDs differ from frozen splits')
-        with (directory / 'best_val_metrics.csv').open(encoding='utf-8-sig') as stream:
-            rows = list(csv.DictReader(stream))
-        per_image = {row['image_id']: {key: float(row[key]) for key in METRICS} for row in rows}
-        if any(not math.isfinite(v) or not 0 <= v <= 1 for scores in per_image.values() for v in scores.values()):
-            raise ValueError(f'{name}: nonfinite or invalid per-image metric')
-        averages = {key: mean(row[key] for row in per_image.values()) for key in METRICS}
-        if (any(abs(averages[key] - float(summary['best'][f'val_{key}'])) > 1e-6 for key in METRICS)
-                or abs(averages['dice'] - summary['metadata']['best_dice']) > 1e-6):
-            raise ValueError(f'{name}: history/metadata and best per-image metrics disagree')
-        summary.update(per_image=per_image, averages=averages)
+        if not set(METRICS) <= summary['averages'].keys():
+            raise ValueError(f'{name}: loss comparison requires Dice/IoU/Precision/Recall')
         summaries[name] = summary
     signatures = [_controls(summary, split_dir) for summary in summaries.values()]
     if signatures and any(value != signatures[0] for value in signatures[1:]):

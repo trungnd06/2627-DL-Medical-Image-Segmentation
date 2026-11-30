@@ -7,6 +7,28 @@ from pathlib import Path
 
 DATASET_SPECS = {"Kvasir-SEG": (".jpg", 1000), "CVC-ClinicDB": (".png", 612)}
 MASK_THRESHOLD = 127
+SPLIT_DEFINITIONS = {
+    'train': ('Kvasir-SEG', '.jpg', 'kvasir_train.txt'),
+    'val': ('Kvasir-SEG', '.jpg', 'kvasir_val.txt'),
+    'test': ('Kvasir-SEG', '.jpg', 'kvasir_test.txt'),
+    'external': ('CVC-ClinicDB', '.png', 'clinicdb_external.txt'),
+}
+
+
+def read_split_ids(path, extension):
+    """Read unique stems from frozen lists; reject paths and wrong suffixes."""
+    entries = [line.partition('#')[0].strip()
+               for line in Path(path).read_text(encoding='utf-8-sig').splitlines()]
+    ids = []
+    for entry in filter(None, entries):
+        if entry in ('.', '..') or Path(entry).name != entry or any(char in entry for char in '/\\:'):
+            raise ValueError(f'Split entries must be filenames or IDs: {entry}')
+        if '.' in entry and Path(entry).suffix.lower() != extension:
+            raise ValueError(f'Unexpected image extension: {entry}')
+        ids.append(Path(entry).stem)
+    if not ids or len(ids) != len(set(ids)):
+        raise ValueError(f'{path}: empty list or duplicate IDs')
+    return ids
 
 
 def letterbox_geometry(source_size, target_size):

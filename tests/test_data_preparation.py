@@ -186,10 +186,11 @@ class PreparationTests(unittest.TestCase):
             self.assertFalse((root/'splits/kvasir_train.txt').exists())
 
     def test_saved_review_is_required_not_invented(self):
-        candidate = {'pair_id': 'unseen', 'scope': 'Kvasir-SEG', 'image_a': 'a', 'image_b': 'b'}
+        candidates = [{'pair_id': key, 'scope': 'Kvasir-SEG', 'image_a': 'a', 'image_b': 'b'}
+                      for key in ('unseen', 'p-461f15ca4800', 'p-52e6ab71dc03')]
         with temporary_workspace() as folder:
-            reviews = load_review(Path(folder), [candidate])
-            self.assertEqual(reviews[0]['decision'], 'pending')
+            reviews = load_review(Path(folder), candidates)
+            self.assertTrue(all(row['decision'] == 'pending' for row in reviews))
 
     def test_zip_rejects_unsafe_paths_and_existing_files(self):
         from src.datasets.download import DatasetDownloader

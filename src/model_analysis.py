@@ -1,6 +1,5 @@
 """Validation analysis for M1/M2/M3; no downloads, training or test inference."""
 
-import csv
 import json
 from itertools import combinations
 from pathlib import Path
@@ -8,22 +7,14 @@ from statistics import mean, quantiles
 
 from PIL import Image
 
-from .comparison import find_completed_run, load_run_summary
-from .datasets.common import file_sha256, save_csv
+from .comparison import find_completed_run, load_run_summary, common_run_settings
+from .datasets.common import file_sha256, save_csv, read_split_ids
 
 MODELS = ('M1', 'M2', 'M3')
 
 
 def split_image_ids(root, split_dir, filename):
-    entries = [line.partition('#')[0].strip() for line in
-               (root / split_dir / filename).read_text(encoding='utf-8-sig').splitlines()]
-    entries = list(filter(None, entries))
-    if any(Path(item).name != item or '/' in item or '\\' in item or ':' in item for item in entries):
-        raise ValueError('Expected plain filenames or stems in split lists')
-    ids = [f'Kvasir-SEG/{Path(item).stem}.jpg' for item in entries]
-    if not ids or len(set(ids)) != len(ids):
-        raise ValueError('Split IDs must be nonempty and unique')
-    return ids
+    return [f'Kvasir-SEG/{stem}.jpg' for stem in read_split_ids(Path(root) / split_dir / filename, '.jpg')]
 
 
 def architecture_runs(project_root, run_dirs, split_dir='splits'):
@@ -39,12 +30,7 @@ def architecture_runs(project_root, run_dirs, split_dir='splits'):
         if set(summary['scores']) != ids:
             raise ValueError(f'{name}: per-image scores do not cover exactly the frozen validation split')
         directories[name], summaries[name] = directory, summary
-    signatures = []
-    for summary in summaries.values():
-        config = summary['config']
-        signature = {key: config[key] for key in ('seed', 'loader', 'training', 'evaluation')}
-        signature['data'] = {**config['data'], 'split_dir': Path(split_dir).as_posix()}
-        signatures.append(signature)
+    signatures = [common_run_settings(summary['config']) for summary in summaries.values()]
     if any(signature != signatures[0] for signature in signatures[1:]):
         raise ValueError('M1/M2/M3 common settings differ; inspect configs before a controlled comparison')
     return directories, summaries
@@ -78,10 +64,7 @@ def analyze_architecture_runs(project_root, run_dirs, *, split_dir='splits'):
     if len(nonempty) < 3:
         raise ValueError('Need at least three nonempty training masks for size tertiles')
     q1, q2 = quantiles(nonempty, n=3, method='inclusive')
-    score_rows = {}
-    for name, directory in directories.items():
-        with (directory / 'best_val_metrics.csv').open(encoding='utf-8-sig') as source:
-            score_rows[name] = {row['image_id']: row for row in csv.DictReader(source)}
+    score_rows = {name: summary['per_image'] for name, summary in summaries.items()}
     per_image = []
     for image_id in sorted(summaries['M3']['scores']):
         ratio = area_ratio(image_id)

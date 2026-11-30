@@ -5,14 +5,8 @@ from collections import Counter
 from hashlib import sha256
 from pathlib import Path
 from PIL import __version__ as pillow_version
-from .common import file_sha256
+from .common import file_sha256, read_split_ids, SPLIT_DEFINITIONS
 from .duplicates import HASH_PREPROCESSING, connected_components
-
-SPLIT_DEFINITIONS = {'train': ('Kvasir-SEG', '.jpg', 'kvasir_train.txt'),
-                     'val': ('Kvasir-SEG', '.jpg', 'kvasir_val.txt'),
-                     'test': ('Kvasir-SEG', '.jpg', 'kvasir_test.txt'),
-                     'external': ('CVC-ClinicDB', '.png', 'clinicdb_external.txt')}
-
 
 def fixed_splits_exist(root, split_dir=None):
     directory = Path(split_dir) if split_dir is not None else Path(root) / 'splits'
@@ -35,10 +29,7 @@ def audit_fixed_splits(root, fingerprints, exact_groups, reviews, split_dir=None
         split_dir = root / split_dir
     labels, counts = {}, {}
     for split, (dataset, suffix, filename) in SPLIT_DEFINITIONS.items():
-        entries = [s.partition('#')[0].strip() for s in (split_dir/filename).read_text(encoding='utf-8-sig').splitlines()]
-        if any('/' in s or '\\' in s or ':' in s or (Path(s).suffix and Path(s).suffix != suffix) for s in entries if s):
-            raise ValueError(f'Invalid ID or extension: {split}')
-        ids = [f'{dataset}/{Path(s).stem}{suffix}' for s in entries if s]
+        ids = [f'{dataset}/{stem}{suffix}' for stem in read_split_ids(split_dir/filename, suffix)]
         if not ids or len(ids) != len(set(ids)) or set(ids) & labels.keys():
             raise ValueError(f'Empty, repeated or overlapping split: {split}')
         if not set(ids) <= fingerprints.keys():

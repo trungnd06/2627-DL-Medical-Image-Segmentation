@@ -2,18 +2,15 @@
 import json
 from collections import Counter
 from pathlib import Path
-from statistics import mean, median, quantiles
+from statistics import mean, median
 from .common import MASK_THRESHOLD, save_csv
 from .statistics import assign_size_groups, save_sample_figures
 from .duplicates import DUPLICATE_SCOPES
 
-def write_reports(project_root, rows_by_dataset, resolution_rows, review_rows, plan, manifest):
+def write_statistics(project_root, rows_by_dataset, resolution_rows, split_ids):
+    """Recreate tables/figures for either existing or newly prepared splits."""
     PROJECT_ROOT = Path(project_root)
     OUTPUT_DIR = PROJECT_ROOT / "logs/dataset_statistics"
-    split_ids = plan["split_ids"]
-    SPLIT_SEED = plan["seed"]
-    excluded_kvasir = plan["context"]["excluded_kvasir"]
-    source_metadata = manifest["dataset_sources"]
     size_rows, (q1,q2), size_rule = assign_size_groups(PROJECT_ROOT, rows_by_dataset)
     all_rows = [row for rows in rows_by_dataset.values() for row in rows]
     tables = {"dataset_statistics.csv": all_rows, "resolution_counts.csv": resolution_rows,
@@ -38,6 +35,17 @@ def write_reports(project_root, rows_by_dataset, resolution_rows, review_rows, p
     save_csv(RESULT_TABLES / "split_statistics.csv", list(split_statistics[0]), split_statistics)
 
     save_sample_figures(PROJECT_ROOT, rows_by_dataset, RESULT_FIGURES)
+    return (q1, q2), size_rule
+
+
+def write_reports(project_root, rows_by_dataset, resolution_rows, review_rows, plan, manifest):
+    PROJECT_ROOT = Path(project_root)
+    split_ids = plan['split_ids']
+    SPLIT_SEED = plan['seed']
+    excluded_kvasir = plan['context']['excluded_kvasir']
+    source_metadata = manifest['dataset_sources']
+    RESULT_TABLES = PROJECT_ROOT / 'results/tables'
+    (q1, q2), size_rule = write_statistics(PROJECT_ROOT, rows_by_dataset, resolution_rows, split_ids)
     review_summary = {scope: dict(Counter(r["decision"] for r in review_rows if r["scope"] == scope))
                       for scope in DUPLICATE_SCOPES}
     summary = {
@@ -67,7 +75,7 @@ def write_reports(project_root, rows_by_dataset, resolution_rows, review_rows, p
                "Giữ quyết định lịch sử đã lưu; ứng viên mới phải được rà, không tự gán confirmed. Giữ chung nhóm confirmed và unsure khi chia, không đổi unsure thành confirmed.", ""]
     report += [f"- {scope}: {counts}" for scope, counts in review_summary.items()]
     report += ["", "Chưa rà hết các cặp trong riêng ClinicDB; toàn bộ bộ này thuộc external. Không chứng minh độc lập theo bệnh nhân hoặc chuỗi nội soi.",
-               "Không dùng ClinicDB để chọn loss, checkpoint, threshold hoặc siêu tham số. Chưa có kết quả train.", "",
+               "Không dùng ClinicDB để chọn loss, checkpoint, threshold hoặc siêu tham số. Báo cáo này chỉ kiểm tra dữ liệu; kết quả train được lưu theo từng run.", "",
                "## Tái tạo", "", "Chạy python -m scripts.prepare_data --project-root . với dữ liệu đúng manifest nguồn.",
                "splits/ lưu ID, nhóm, review, fingerprint và manifest; results/tables/ và results/figures/ lưu sản phẩm báo cáo.",
                "Code chính nằm trong src/datasets/; notebook chỉ gọi module. Không cần notebook test bị ignore để chạy lại.", ""]

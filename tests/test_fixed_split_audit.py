@@ -33,6 +33,40 @@ def fixture(root):
 
 
 class FixedSplitTests(unittest.TestCase):
+    def test_fixed_splits_recreate_statistics_without_changing_ids_or_review(self):
+        import csv
+        from PIL import Image
+        from src.datasets.statistics import resolution_statistics
+        from src.datasets.preparation import finalize_preparation
+        with temporary_workspace() as root:
+            fingerprints = fixture(root)
+            # Three training masks are needed for the train-only tertile rule.
+            (root/'splits/kvasir_train.txt').write_text('0\n1\n4\n', encoding='utf-8')
+            fingerprints['Kvasir-SEG/4.jpg'] = {}
+            for image_id in fingerprints:
+                dataset, filename = image_id.split('/')
+                for kind, mode in (('images', 'RGB'), ('masks', 'L')):
+                    Image.new(mode, (20, 16), 'white').save(root/'data'/dataset/kind/filename)
+            manifest = {'datasets': {name: {'files_sha256': {
+                f'{kind}/{p.name}': file_sha256(p)
+                for kind in ('images', 'masks') for p in (root/'data'/name/kind).iterdir()}}
+                for name in ('Kvasir-SEG', 'CVC-ClinicDB')}}
+            (root/'data/dataset_manifest.json').write_text(json.dumps(manifest), encoding='utf-8')
+            from src.datasets.statistics import scan_dataset
+            rows = {name: scan_dataset(root/'data', name, suffix, count) for name, suffix, count in
+                    (('Kvasir-SEG', '.jpg', 5), ('CVC-ClinicDB', '.png', 1))}
+            before = {p.name: p.read_bytes() for p in (root/'splits').iterdir()}
+            with patch('src.datasets.preparation.build_split_plan', side_effect=AssertionError('No repartition')):
+                result = finalize_preparation(root, rows, resolution_statistics(rows), fingerprints, [], [])
+            self.assertTrue(result['coverage_valid'])
+            for name, content in before.items():
+                self.assertEqual((root/'splits'/name).read_bytes(), content)
+            for name in ('dataset_statistics.csv','resolution_counts.csv','polyp_size_counts.csv','split_statistics.csv'):
+                self.assertTrue((root/'results/tables'/name).is_file())
+            with (root/'results/tables/split_statistics.csv').open(encoding='utf-8-sig') as stream:
+                counts = {row['split']: int(row['image_count']) for row in csv.DictReader(stream)}
+            self.assertEqual(counts, {'train': 3, 'val': 1, 'test': 1, 'external': 1})
+
     def test_full_training_rejects_known_split_conflicts_before_model_creation(self):
         import yaml
         from src.training import run_training
@@ -99,7 +133,6 @@ class FixedSplitTests(unittest.TestCase):
                  patch('src.datasets.preparation.screen_duplicates',return_value=([],[])), \
                  patch('src.datasets.preparation.load_review',return_value=[]), \
                  patch('src.datasets.preparation.save_confirmed_groups'), \
-                 patch('src.datasets.preparation.assign_size_groups'), \
-                 patch('src.datasets.preparation.save_sample_figures'), \
+                 patch('src.datasets.preparation.write_statistics'), \
                  patch('src.datasets.preparation.build_split_plan',side_effect=AssertionError('Must not repartition')):
                 self.assertEqual(prepare_data(root),expected)

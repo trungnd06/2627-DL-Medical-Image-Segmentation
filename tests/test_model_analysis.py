@@ -41,8 +41,14 @@ def analysis_fixture(root):
             writer = csv.writer(source)
             writer.writerow(['image_id', 'dice', 'iou'])
             writer.writerows((f'Kvasir-SEG/{i}.jpg', value, value/(2-value)) for i, value in zip(range(3, 7), dice))
+        average_dice = sum(dice)/len(dice)
+        average_iou = sum(value/(2-value) for value in dice)/len(dice)
+        metadata = json.loads((run / 'metadata.json').read_text(encoding='utf-8'))
+        metadata['counts']['val'] = len(dice)
+        metadata['best_dice'] = average_dice
+        (run / 'metadata.json').write_text(json.dumps(metadata), encoding='utf-8')
         (run / 'history.csv').write_text('epoch,train_loss,val_loss,val_dice,val_iou,learning_rate\n'
-                                         '1,1,1,0.8,0.7,0.0001\n', encoding='utf-8')
+                                         f'1,1,1,{average_dice},{average_iou},0.0001\n', encoding='utf-8')
         runs[name] = run
     return runs
 
@@ -78,7 +84,7 @@ class ModelAnalysisTests(unittest.TestCase):
                 analyze_architecture_runs(root, runs)
             csv_path = runs['M3'] / 'best_val_metrics.csv'
             csv_path.write_text('image_id,dice,iou\nwrong,1,1\n', encoding='utf-8')
-            with self.assertRaisesRegex(ValueError, 'exactly the frozen validation split'):
+            with self.assertRaises(ValueError):
                 architecture_runs(root, runs)
 
     def test_same_image_overlays_restore_geometry_without_network(self):

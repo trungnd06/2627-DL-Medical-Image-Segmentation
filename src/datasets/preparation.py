@@ -1,18 +1,19 @@
 """Coordinate step 2 without requiring a running Jupyter kernel or CUDA."""
 
-from .common import find_project_root
+import csv
+import io
+import json
+from pathlib import Path
+
+from .common import find_project_root, save_csv, file_sha256, read_split_ids
 from .statistics import scan_datasets, resolution_statistics
 from .duplicates import (
     fingerprint_datasets, screen_duplicates, load_review, save_confirmed_groups,
 )
 from .splitting import build_split_plan, write_split_artifacts
-from .reporting import write_reports
-from .audit import fixed_splits_exist, audit_fixed_splits
-from .statistics import assign_size_groups, save_sample_figures
-from .common import save_csv, file_sha256
+from .reporting import write_reports, write_statistics
+from .audit import fixed_splits_exist, audit_fixed_splits, SPLIT_DEFINITIONS
 from .duplicates import CANDIDATE_COLUMNS
-from pathlib import Path
-import json
 
 
 def prepare_data(project_root=None, seed=42):
@@ -34,7 +35,6 @@ def finalize_preparation(root, rows, resolutions, fingerprints, exact, reviews, 
         snapshot = root / 'splits/duplicate_review.csv'
         previous = snapshot.read_bytes() if snapshot.exists() else None
         # Keep exact historical snapshots whenever the canonical decisions change.
-        import io, csv
         stream = io.StringIO(newline='')
         columns = CANDIDATE_COLUMNS + ['decision', 'note']
         writer = csv.DictWriter(stream, fieldnames=columns)
@@ -47,9 +47,11 @@ def finalize_preparation(root, rows, resolutions, fingerprints, exact, reviews, 
             if not archive.exists():
                 archive.write_bytes(previous)
         save_csv(snapshot, columns, reviews)
-        assign_size_groups(root, rows)
-        save_sample_figures(root, rows, root / 'logs/dataset_statistics')
         result = audit_fixed_splits(root, fingerprints, exact, reviews)
+        split_ids = {label: [f'{dataset}/{stem}{suffix}'
+                             for stem in read_split_ids(root / 'splits' / filename, suffix)]
+                     for label, (dataset, suffix, filename) in SPLIT_DEFINITIONS.items()}
+        write_statistics(root, rows, resolutions, split_ids)
         (root / 'results/tables/step2_summary.json').write_text(
             json.dumps(result, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
         return result

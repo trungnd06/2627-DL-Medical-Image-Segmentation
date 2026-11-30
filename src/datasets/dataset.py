@@ -1,22 +1,12 @@
 """Load fixed polyp splits and build batches without altering original files."""
 
-from pathlib import Path
-
 import torch
 from PIL import Image
 from torch.utils.data import Dataset, DataLoader
 
-from .common import find_project_root
+from .common import find_project_root, read_split_ids, SPLIT_DEFINITIONS as SPLITS
 from .transforms import SegmentationTransform, binarize_mask, pil_to_tensor
 from ..utils import seed_everything, seed_worker
-
-SPLITS = {
-    "train": ("Kvasir-SEG", ".jpg", "kvasir_train.txt"),
-    "val": ("Kvasir-SEG", ".jpg", "kvasir_val.txt"),
-    "test": ("Kvasir-SEG", ".jpg", "kvasir_test.txt"),
-    "external": ("CVC-ClinicDB", ".png", "clinicdb_external.txt"),
-}
-
 
 class PolypDataset(Dataset):
     """Read IDs only from a committed split; optionally retain original masks.
@@ -45,18 +35,7 @@ class PolypDataset(Dataset):
             raise ValueError("Original masks are for unaugmented evaluation samples")
         self.return_original_mask = return_original_mask
         path = self.split_dir / filename
-        entries = [line.partition("#")[0].strip()
-                   for line in path.read_text(encoding="utf-8-sig").splitlines()]
-        self.ids = []
-        for entry in filter(None, entries):
-            if Path(entry).name != entry or "/" in entry or "\\" in entry or ":" in entry:
-                raise ValueError(f"Split entries must be filenames or IDs: {entry}")
-            # The committed lists use stems; allow the correct source suffix too.
-            if "." in entry and Path(entry).suffix.lower() != extension:
-                raise ValueError(f"Unexpected image extension: {entry}")
-            self.ids.append(Path(entry).stem)
-        if not self.ids or len(self.ids) != len(set(self.ids)):
-            raise ValueError(f"{path}: empty list or duplicate IDs")
+        self.ids = read_split_ids(path, extension)
         for image_id in self.ids:
             for kind in ("images", "masks"):
                 file = self.root / "data" / dataset / kind / (image_id + extension)

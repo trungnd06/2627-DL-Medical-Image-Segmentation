@@ -5,7 +5,7 @@ import unittest
 
 import yaml
 
-from src.comparison import compare_saved_runs, find_completed_run, run_metrics_table
+from src.comparison import compare_saved_runs, find_completed_run, run_metrics_table, load_run_summary, ablation_table
 from test_data_preparation import temporary_workspace
 
 
@@ -54,6 +54,46 @@ def saved_run(root, experiment, name, split='splits', status='complete', mismatc
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_corrupted_metrics_history_and_counts_are_rejected(self):
+        with temporary_workspace() as root:
+            run = saved_run(root, 'M2', 'current')
+            originals = {name: (run / name).read_bytes() for name in
+                         ('best_val_metrics.csv', 'metadata.json', 'history.csv')}
+            bad_cases = [
+                ('best_val_metrics.csv', b'image_id,dice,iou\na,nan,0.5\nb,0.9,0.8\n'),
+                ('best_val_metrics.csv', b'image_id,dice,iou\na,1.2,0.5\nb,0.9,0.8\n'),
+                ('best_val_metrics.csv', b'image_id,dice,iou\na,0.8,0.7\n'),
+                ('history.csv', b'epoch,train_loss,val_loss\n2,0.1,0.2\n'),
+            ]
+            for filename, payload in bad_cases:
+                with self.subTest(filename=filename, payload=payload):
+                    (run / filename).write_bytes(payload)
+                    with self.assertRaises(ValueError):
+                        load_run_summary(run)
+                    (run / filename).write_bytes(originals[filename])
+            metadata = json.loads(originals['metadata.json'])
+            metadata['best_dice'] = .99
+            (run / 'metadata.json').write_text(json.dumps(metadata), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'metrics disagree'):
+                load_run_summary(run)
+
+    def test_ablation_rejects_uncontrolled_comparison_but_accepts_split_storage_alias(self):
+        with temporary_workspace() as root:
+            a1 = saved_run(root, 'A1', 'random', split='old-storage-name')
+            m2 = saved_run(root, 'M2', 'imagenet')
+            for directory, weights in ((a1, None), (m2, 'imagenet')):
+                metadata = json.loads((directory / 'metadata.json').read_text(encoding='utf-8'))
+                metadata['model_provenance'] = {'encoder_weights': weights,
+                    'decoder_initial_sha256': 'a'*64, 'head_initial_sha256': 'b'*64}
+                (directory / 'metadata.json').write_text(json.dumps(metadata), encoding='utf-8')
+            self.assertIn('**True**', ablation_table(a1, m2))
+            path = a1 / 'metadata.json'
+            metadata = json.loads(path.read_text(encoding='utf-8'))
+            metadata['model_provenance']['head_initial_sha256'] = 'c'*64
+            path.write_text(json.dumps(metadata), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'initial decoder/head'):
+                ablation_table(a1, m2)
+
     def test_checksum_filter_ignores_different_data_and_incomplete_runs(self):
         with temporary_workspace() as root:
             expected = saved_run(root, 'M2', '20260101_current', split='previous-storage-location')

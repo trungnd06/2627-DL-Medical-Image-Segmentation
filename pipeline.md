@@ -83,6 +83,8 @@ Nếu không có metadata bệnh nhân/chuỗi nội soi, ghi rõ chỉ kiểm s
 
 **Sản phẩm:** bảng thống kê, hình mẫu, danh sách split, báo cáo kiểm tra trùng và nguồn dữ liệu.
 
+Khi đã có split, quy trình chỉ kiểm tra danh sách hiện hành và tái tạo thống kê theo đúng các ID đó, gồm `split_statistics.csv`; không tự chia lại. Quyết định rà ảnh được đọc từ CSV đã lưu, ứng viên chưa có quyết định giữ trạng thái pending.
+
 ### Bước 3 — Chốt preprocessing, huấn luyện và cách đánh giá chung
 
 #### 3.1. Ảnh và mask
