@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 
 from .datasets.preview import overlay
 from .metrics import restore_original_logits
+from .losses import LOSS_LABELS
 
 
 def save_architecture(channels, path):
@@ -36,7 +37,7 @@ def save_architecture(channels, path):
     return Path(path)
 
 
-def save_learning_curves(history, path, *, mode=None):
+def save_learning_curves(history, path, *, mode=None, loss_name='bce_dice'):
     """Save loss/Dice/IoU/LR panels without a GUI or changing training output."""
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
@@ -64,7 +65,7 @@ def save_learning_curves(history, path, *, mode=None):
         title += f' — {mode}'
     figure.suptitle(title, fontsize=14)
     for axis, metric, label in zip(axes.flat, ('loss', 'dice', 'iou'),
-                                   ('Loss (BCE + soft Dice)', 'Dice', 'IoU')):
+                                   (f'Loss ({LOSS_LABELS[loss_name]})', 'Dice', 'IoU')):
         for split, color in (('train', '#1768ac'), ('val', '#e67700')):
             axis.plot(epochs, values[f'{split}_{metric}'], color=color, label=split, linewidth=1.5)
         axis.set_title(label)
@@ -103,7 +104,10 @@ def plot_run_history(run_dir):
         history = list(csv.DictReader(source))
     metadata_path = run_dir / 'metadata.json'
     mode = json.loads(metadata_path.read_text(encoding='utf-8')).get('mode') if metadata_path.exists() else None
-    return save_learning_curves(history, run_dir / 'learning_curves.png', mode=mode)
+    from .utils import load_config
+    config_path = run_dir / 'config.yaml'
+    loss_name = load_config(config_path)['training'].get('loss', 'bce_dice') if config_path.exists() else 'bce_dice'
+    return save_learning_curves(history, run_dir / 'learning_curves.png', mode=mode, loss_name=loss_name)
 
 
 def _plot_validation_curves(runs, path, *, title, note):
@@ -199,10 +203,19 @@ def save_segformer_architecture(path):
 @torch.no_grad()
 def save_architecture_predictions(project_root, run_dirs, image_ids, *, split_dir='splits', device='cpu'):
     """Same original validation images for all models, loaded sequentially offline."""
-    from .model_analysis import architecture_runs, load_checkpoint_model
-    from .datasets.dataset import create_dataloaders
+    from .model_analysis import architecture_runs
     directories, summaries = architecture_runs(project_root, run_dirs, split_dir)
-    config = summaries['M3']['config']
+    path = Path(project_root) / 'results/figures/M1_M2_M3_validation_examples.png'
+    return _save_comparison_predictions(project_root, directories, summaries, image_ids, path,
+                                        split_dir=split_dir, device=device)
+
+
+@torch.no_grad()
+def _save_comparison_predictions(project_root, directories, summaries, image_ids, path, *, split_dir, device):
+    from .model_analysis import load_checkpoint_model
+    from .datasets.dataset import create_dataloaders
+    import copy
+    config = copy.deepcopy(next(iter(summaries.values()))['config'])
     config['data']['split_dir'] = split_dir
     dataset = create_dataloaders(project_root, config)['val'].dataset
     positions = {f'{dataset.dataset_name}/{key}{dataset.extension}': i for i, key in enumerate(dataset.ids)}
@@ -210,9 +223,10 @@ def save_architecture_predictions(project_root, run_dirs, image_ids, *, split_di
         raise ValueError('Choose unique IDs from the frozen validation split')
     samples = [dataset[positions[key]] for key in image_ids]
     width, height = 260, 230
-    canvas = Image.new('RGB', (5 * width, 40 + len(samples) * height), 'white')
+    canvas = Image.new('RGB', ((2 + len(directories)) * width, 40 + len(samples) * height), 'white')
     draw = ImageDraw.Draw(canvas)
-    for column, label in enumerate(('Original RGB', 'Ground truth', 'M1 prediction', 'M2 prediction', 'M3 prediction')):
+    labels = ['Original RGB', 'Ground truth'] + [f'{name} prediction' for name in directories]
+    for column, label in enumerate(labels):
         draw.text((column * width + 8, 8), label, fill='black')
 
     def paste(panel, column, index):
@@ -231,7 +245,7 @@ def save_architecture_predictions(project_root, run_dirs, image_ids, *, split_di
         draw.text((6, 40 + index * height), sample['image_id'].split('/')[1], fill='black')
         paste(image, 0, index)
         paste(overlay(image, gt), 1, index)
-    for column, name in enumerate(('M1', 'M2', 'M3'), start=2):
+    for column, name in enumerate(directories, start=2):
         model = load_checkpoint_model(directories[name], device)
         for index, sample in enumerate(samples):
             logits = model(sample['image'][None].to(device))
@@ -241,7 +255,7 @@ def save_architecture_predictions(project_root, run_dirs, image_ids, *, split_di
             draw.text((column * width + 8, 55 + index * height),
                       f"Dice: {summaries[name]['scores'][sample['image_id']]:.4f}", fill='black')
         del model
-    path = Path(project_root) / 'results/figures/M1_M2_M3_validation_examples.png'
+    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(path)
     return path

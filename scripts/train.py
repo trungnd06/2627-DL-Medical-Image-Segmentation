@@ -1,4 +1,4 @@
-"""Chạy M1/M2/M3/A1 từ terminal; logic nằm trong src.training."""
+"""Chạy M1/M2/M3/A1 và L1–L3 từ terminal; logic nằm trong src.training."""
 
 import argparse
 import sys

@@ -1,4 +1,4 @@
-"""Điều phối M1/M2/M3/A1 trên split cố định."""
+"""Điều phối M1/M2/M3/A1 và L1–L3 trên split cố định."""
 
 import copy
 import csv
@@ -20,7 +20,7 @@ from .datasets.common import file_sha256, find_project_root, save_csv
 from .datasets.dataset import PolypDataset, collate_samples, create_dataloaders
 from .datasets.duplicates import HASH_PREPROCESSING
 from .engine import run_epoch
-from .losses import BCEDiceLoss
+from .losses import build_loss, loss_definition
 from .models import build_model, experiment_id as model_experiment_id
 from .utils import load_config, seed_everything
 from .visualization import save_architecture, save_segformer_architecture, save_learning_curves, save_prediction_preview
@@ -107,9 +107,10 @@ def run_training(project_root=None, config_path='configs/unet.yaml', *, mode='ov
     model_name = config['model']['name']
     if model_name not in ('unet', 'pretrained_unet', 'segformer') or config['model']['output_channels'] != 1:
         raise ValueError('Expected a binary unet, pretrained_unet or segformer')
-    experiment_id = model_experiment_id(config['model'])
-    if settings['loss'] != 'bce_dice' or not settings['ignore_padding']:
-        raise ValueError('Training requires bce_dice with ignore_padding=true')
+    experiment_id = model_experiment_id(config['model'], settings['loss'])
+    if experiment_id is None or not settings['ignore_padding']:
+        raise ValueError('Use a supported model/loss pair with ignore_padding=true; L1–L3 require ImageNet U-Net–ResNet34')
+    criterion = build_loss(settings)
     if settings['optimizer'] != 'Adam' or settings['checkpoint_metric'] != 'val_dice':
         raise ValueError('Training requires Adam and checkpoint_metric=val_dice')
     if not config['evaluation']['original_resolution']:
@@ -137,7 +138,6 @@ def run_training(project_root=None, config_path='configs/unet.yaml', *, mode='ov
     if device.type == 'cuda':
         torch.cuda.reset_peak_memory_stats(device)
     model = build_model(config['model'], config['seed']).to(device)
-    criterion = BCEDiceLoss(settings['bce_weight'], settings['dice_weight'])
     optimizer = torch.optim.Adam(model.parameters(), lr=settings['learning_rate'], weight_decay=settings['weight_decay'])
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
         optimizer, mode='max', factor=scheduler_config['factor'],
@@ -156,6 +156,7 @@ def run_training(project_root=None, config_path='configs/unet.yaml', *, mode='ov
     review = _review_status(root, split_directory)
     metadata = {'mode': mode, 'run_id': run_id, 'seed': config['seed'], 'commit': commit, 'tracked_changes': dirty,
                 'experiment_id': experiment_id, 'model_provenance': getattr(model, 'provenance', None),
+                'loss_definition': loss_definition(settings),
                 'review_status': review, 'source_files_verified': source_files_verified,
                 'device': str(device), 'hardware': torch.cuda.get_device_name(device) if device.type == 'cuda' else platform.processor(),
                 'precision': 'cuda_fp16_amp' if amp else 'float32', 'python': platform.python_version(),
@@ -235,7 +236,7 @@ def run_training(project_root=None, config_path='configs/unet.yaml', *, mode='ov
         del checkpoint
         save_prediction_preview(model, loaders['val'].dataset, device, output / 'predictions_best.png',
                                 config['evaluation']['threshold'])
-        save_learning_curves(history, output / 'learning_curves.png', mode=mode)
+        save_learning_curves(history, output / 'learning_curves.png', mode=mode, loss_name=settings['loss'])
         metadata.update(status='complete', epochs_completed=len(history), best_epoch=best_epoch, best_dice=best_dice,
                         elapsed_seconds=time.perf_counter() - started,
                         overfit_passed=(best_dice >= 0.95) if mode == 'overfit' else None,
@@ -246,7 +247,7 @@ def run_training(project_root=None, config_path='configs/unet.yaml', *, mode='ov
         metadata.update(status='interrupted' if isinstance(error, KeyboardInterrupt) else 'failed', error=str(error),
                         elapsed_seconds=time.perf_counter() - started)
         if history:
-            save_learning_curves(history, output / 'learning_curves.png', mode=mode)
+            save_learning_curves(history, output / 'learning_curves.png', mode=mode, loss_name=settings['loss'])
         raise
     finally:
         write_metadata()

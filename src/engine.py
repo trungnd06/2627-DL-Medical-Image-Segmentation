@@ -12,14 +12,14 @@ def run_epoch(model, loader, criterion, device, optimizer=None, scaler=None,
               amp=False, threshold=0.5, original_resolution=True, progress=True):
     """Có optimizer => train; nếu không, eval/no_grad. Trả mean và metric từng ảnh.
 
-    BCE epoch được gộp theo số pixel hợp lệ; soft Dice và metric theo số ảnh.
+    BCE/Focal gộp theo số pixel hợp lệ; Dice/Tversky và metric theo số ảnh.
     Validation dùng mask gốc, bỏ padding trước khi resize logits về ảnh gốc.
     """
     training = optimizer is not None
     model.train(training)
     count = 0
     pixels = 0
-    bce_sum = dice_loss_sum = 0.0
+    component_sums = dict.fromkeys(criterion.reductions, 0.0)
     totals = dict.fromkeys(('dice', 'iou', 'precision', 'recall'), 0.0)
     rows = []
     iterator = tqdm(loader, desc='train' if training else 'val', leave=False, disable=not progress)
@@ -52,8 +52,9 @@ def run_epoch(model, loader, criterion, device, optimizer=None, scaler=None,
             n, valid_count = len(image), int(valid.sum().item())
             count += n
             pixels += valid_count
-            bce_sum += parts['bce'].item() * valid_count
-            dice_loss_sum += parts['soft_dice_loss'].item() * n
+            weights = {'pixels': valid_count, 'images': n}
+            for key, reduction in criterion.reductions.items():
+                component_sums[key] += parts[key].item() * weights[reduction]
             for key, values in scores.items():
                 totals[key] += sum(values)
             if not training:
@@ -63,8 +64,8 @@ def run_epoch(model, loader, criterion, device, optimizer=None, scaler=None,
                 iterator.set_postfix(loss=f"{parts['loss'].item():.4f}")
     if count == 0:
         raise ValueError('Cannot run an empty DataLoader')
-    bce, dice_loss = bce_sum / pixels, dice_loss_sum / count
-    summary = {'loss': criterion.bce_weight * bce + criterion.dice_weight * dice_loss,
-               'bce': bce, 'soft_dice_loss': dice_loss,
+    weights = {'pixels': pixels, 'images': count}
+    averages = {key: value / weights[criterion.reductions[key]] for key, value in component_sums.items()}
+    summary = {'loss': criterion.epoch_loss(averages), **averages,
                **{key: value / count for key, value in totals.items()}, 'samples': count}
     return summary, rows

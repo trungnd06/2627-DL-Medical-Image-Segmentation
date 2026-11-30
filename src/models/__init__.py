@@ -1,8 +1,16 @@
 """Shared model construction for training and offline checkpoint restoration."""
 
 
-def experiment_id(model_config):
+EXPERIMENTS = ('M1', 'M2', 'M3', 'A1', 'L1', 'L2', 'L3')
+LOSS_EXPERIMENTS = {'dice': 'L1', 'focal': 'L2', 'tversky': 'L3'}
+
+
+def experiment_id(model_config, loss='bce_dice'):
     name = model_config['name']
+    if loss != 'bce_dice':
+        if name == 'pretrained_unet' and model_config.get('encoder_weights') == 'imagenet':
+            return LOSS_EXPERIMENTS.get(loss)
+        return None
     if name == 'pretrained_unet':
         return {'imagenet': 'M2', None: 'A1'}.get(model_config.get('encoder_weights'))
     return {'unet': 'M1', 'segformer': 'M3'}.get(name)
