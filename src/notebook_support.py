@@ -120,3 +120,20 @@ def show_loss_predictions(project_root, *, run_dirs=None, device='auto'):
     path = save_loss_predictions(project_root, run_dirs=run_dirs, device=select_device(device))
     display_image(path)
     return path
+
+
+def show_sam_results(project_root, *, run_dir=None, split='val', config_path='configs/sam.yaml'):
+    """Tables/figures from saved S1/S2 masks; does not load or run SAM."""
+    from IPython.display import Markdown, display
+    from .sam_reporting import plot_sam_metrics, plot_sam_predictions, report_sam
+
+    result = report_sam(project_root, run_dir=run_dir, split=split, config_path=config_path)
+    if result is None:
+        print(f'SAM: chưa có lượt full hoàn tất khớp dữ liệu và protocol hiện tại ({split}).')
+        return None
+    display(Markdown(result['markdown']))
+    display_image(plot_sam_metrics(result))
+    path = plot_sam_predictions(result)
+    if path is not None:
+        display_image(path)
+    return result
