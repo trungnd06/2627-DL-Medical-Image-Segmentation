@@ -1,0 +1,23 @@
+experiment: SAM_vit_b_oracle_prompts
+seed: 42
+model:
+  type: vit_b
+  source_revision: dca509fe793f601edb92606367a655c15ac00fdf
+  checkpoint: checkpoints/sam/sam_vit_b_01ec64.pth
+  checkpoint_url: https://dl.fbaipublicfiles.com/segment_anything/sam_vit_b_01ec64.pth
+  checkpoint_sha256: ec2df62732614e57411cdcf32a23ffdf28910380d03139ee0f4fcbe91eb8c912
+data:
+  split_dir: splits
+  mask_threshold: 127
+evaluation:
+  splits: [val]
+  device: auto
+  multimask_output: true
+  mask_logit_threshold: 0.0
+  precision: float32
+  save_masks: true
+prompts:
+  point: edt_max_row_major_outside_background
+  box: tight_xyxy_inclusive_pixel_centers
+  empty_target: not_applicable
+selection: predicted_quality_argmax_first_tie
