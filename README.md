@@ -4,7 +4,7 @@ Phân vùng polyp trong ảnh nội soi bằng học sâu. Dữ liệu gồm Kva
 
 Dự án dùng **một bộ split cố định tại `splits/`**: 700 ảnh Kvasir train, 150 validation, 150 test và 612 ảnh ClinicDB external. Các nhóm confirmed/unsure được giữ cùng tập theo quy trình rà ảnh. Không tự chia lại trước mỗi lượt train.
 
-Đã có kết quả huấn luyện M1/M2/M3/A1 và ba thí nghiệm loss L1/L2/L3 trên cùng split hiện tại. Các điểm đang báo cáo là validation, seed 42. M3 đạt Dice 0.9017 và IoU 0.8440; bảng kiến trúc nằm trong notebook 06. Notebook 07 đối chiếu BCE+Dice, Dice, Focal và Tversky: M2 có Dice/IoU cao nhất, Focal có Precision cao nhất, Tversky có Recall cao nhất trong các lượt đã thử. Notebook 08 đã đánh giá SAM ViT-B với oracle prompt trên 150 ảnh validation: S1 đạt Dice/IoU 0.5817/0.4949, S2 đạt 0.8733/0.8075. Bảng SAM được trình bày riêng do prompt sử dụng thông tin từ nhãn thật.
+Notebook 04–08 trình bày kết quả validation của M1/M2/M3/A1, các loss L1/L2/L3 và SAM. Notebook 09 đã hoàn tất đánh giá cuối trên 150 ảnh Kvasir test và 612 ảnh ClinicDB: M1/M2/M3 dùng seed 42/43/44, A1/L1/L2/L3 dùng seed 42. M3 đạt Dice trung bình **0.8923 ± 0.0041** trên test và **0.8432 ± 0.0052** trên ClinicDB. SAM được trình bày riêng do dùng oracle prompt từ nhãn thật; S2 đạt Dice **0.8475 / 0.8968** trên test/ClinicDB. Các bảng đối chứng dùng cùng danh sách seed, không chọn seed tốt nhất.
 
 ## 1. Cấu trúc dự án
 
@@ -23,7 +23,8 @@ Medical-Image-Segmentation/
 │   ├── 05_train_pretrained_unet.ipynb # Train M2/A1 và so sánh validation
 │   ├── 06_train_segformer.ipynb      # Train M3, so sánh CNN/SegFormer và phân tích ảnh
 │   ├── 07_loss_ablation.ipynb        # Train L1/L2/L3, so sánh loss với M2
-│   └── 08_sam_zero_shot.ipynb        # SAM đóng băng, điểm/box oracle và phân tích
+│   ├── 08_sam_zero_shot.ipynb        # SAM đóng băng, điểm/box oracle và phân tích
+│   └── 09_final_evaluation.ipynb     # Khóa cấu hình, lặp seed, test/ClinicDB và phân tích
 ├── configs/                          # Một cấu hình cho mỗi thí nghiệm
 │   ├── unet.yaml                    # M1: U-Net khởi tạo ngẫu nhiên
 │   ├── pretrained_unet.yaml         # M2: encoder ResNet34 ImageNet
@@ -32,7 +33,9 @@ Medical-Image-Segmentation/
 │   ├── loss_focal.yaml              # L2: cùng mô hình + Binary Focal
 │   ├── loss_tversky.yaml            # L3: cùng mô hình + Tversky
 │   ├── segformer.yaml               # M3: encoder MiT-B0 ImageNet, decoder nhị phân
-│   └── sam.yaml                     # SAM ViT-B, nguồn/checksum và protocol S1/S2
+│   ├── sam.yaml                     # SAM ViT-B, nguồn/checksum và protocol S1/S2
+│   ├── final_evaluation.yaml        # Kế hoạch model/seed và thiết lập đánh giá cuối
+│   └── evaluation_lock.json         # Tạo ở bước 9: cấu hình/nguồn/checkpoint đã khóa
 ├── src/                              # Logic dùng chung
 │   ├── datasets/
 │   │   ├── download.py              # Nguồn dữ liệu, checksum và tải
@@ -63,6 +66,9 @@ Medical-Image-Segmentation/
 │   ├── sam_prompts.py               # Điểm EDT, box sát nhãn và chọn ứng viên
 │   ├── sam_evaluation.py            # Suy luận S1/S2, checksum, CSV và mask gốc
 │   ├── sam_reporting.py             # Bảng SAM riêng, phân tích theo ảnh và overlay
+│   ├── evaluation_protocol.py       # Khóa protocol, chọn run và train seed còn thiếu
+│   ├── final_evaluation.py          # Suy luận test/external, lưu mask và dùng lại kết quả
+│   ├── final_reporting.py           # Bảng nhiều seed, nhóm kích thước và hình phân tích
 │   ├── notebook_support.py          # Hiển thị kết quả, hình và bảng dùng chung
 │   ├── experiment_logging.py        # Xuất CSV đã lưu thành TensorBoard
 │   └── utils.py                     # Cấu hình và seed
@@ -71,7 +77,7 @@ Medical-Image-Segmentation/
 │   ├── preview_data.py              # Kiểm tra pipeline đầu vào
 │   ├── train.py                     # Train M1/M2/M3/A1
 │   ├── export_tensorboard.py        # Tạo log TensorBoard, không train lại
-│   ├── evaluate.py                  # [khung] Đánh giá checkpoint
+│   ├── evaluate.py                  # Bước 9: lock, lặp seed, đánh giá và tái tạo báo cáo
 │   ├── evaluate_sam.py              # Đánh giá SAM hoặc đọc run đã lưu từ terminal
 │   └── predict.py                   # [khung] Dự đoán ảnh mới
 ├── splits/                           # Đầu vào nhỏ cần theo dõi bằng Git
@@ -156,6 +162,7 @@ Mở repo, chọn kernel đã cài thư viện rồi chạy theo thứ tự:
 | 06 | Huấn luyện SegFormer-B0 M3 và so sánh M1/M2/M3 trên validation |
 | 07 | Huấn luyện Dice L1, Focal L2, Tversky L3 và so sánh với M2 |
 | 08 | Suy luận SAM ViT-B với oracle điểm/box, bảng riêng và hình dự đoán |
+| 09 | Đánh giá cuối test/ClinicDB, nhiều seed, nhóm kích thước và phân tích lỗi |
 
 Notebook 01 có thể truy cập Internet để xác minh nguồn ngay cả khi dữ liệu đã có. Notebook 02–03 chỉ dùng dữ liệu cục bộ; 02 kiểm tra và giữ nguyên các danh sách trong `splits/`. Clone repo phải lấy đủ bốn file TXT và các quyết định rà; không tạo lại danh sách chỉ từ seed.
 
@@ -174,6 +181,12 @@ Sau khi restart kernel notebook 07, chạy cell môi trường để thiết l�
 Notebook 08 kiểm tra nguồn dữ liệu và prompt, tải/xác minh checkpoint khi được gọi, rồi chạy S1/S2 trên **150 ảnh validation**. Cài thư viện, tải trọng số và suy luận có cell riêng, mặc định tắt các thao tác này. `RUN_SAM` chạy đồng thời hai chiến lược trên cùng ảnh, mỗi ảnh chỉ tính embedding một lần. `SAM_RUN_DIR` chọn lượt đã lưu; cell kết quả chỉ cần CSV và mask dự đoán, không nạp SAM. Run diagnostic hoặc chưa hoàn tất không được dùng cho bảng chính.
 
 Notebook giữ output của lượt `20261201T042846Z_eef5a8`, gồm bảng, biểu đồ và phân tích các ca tốt/xấu. Thành viên clone repo có thể xem output đã lưu; muốn tạo lại bảng/hình cần chạy SAM để có run cục bộ hoặc nhận thư mục run đầy đủ. Không cần chạy lại suy luận chỉ để cập nhật cách trình bày nhận xét.
+
+Notebook 09 dùng cùng môi trường SAM. Trước khi đánh giá, cell khóa cấu hình tạo/xác minh `configs/evaluation_lock.json`: lưu cấu hình, hash bốn split, nguồn dữ liệu, quy tắc prompt, ngưỡng diện tích lấy từ train và checksum checkpoint đã chọn. Đưa lock này lên Git cùng code; không ghi đè sau khi xem test. Thành viên khác cần tải các thư mục run được ghi trong lock, gồm checkpoint và CSV/metadata, hoặc nhận toàn bộ kết quả cuối để tái tạo bảng/hình. Trọng số lớn vẫn chia sẻ ngoài Git.
+
+Kế hoạch bước 9 theo ngân sách nhóm: M1/M2/M3 dùng seed 42/43/44; A1/L1/L2/L3 giữ seed 42. Có **13 cặp model/seed**, gồm 7 lượt cũ và **6 lượt train mới**. Các cell train độc lập cho M1/M2/M3 chỉ chạy seed còn thiếu. Cell đánh giá có thể chạy với các checkpoint hiện có, sau đó bổ sung khi seed mới hoàn tất; lượt suy luận đã hoàn tất được dùng lại. Train, suy luận mô hình và SAM mặc định tắt; chỉ các cell hiển thị đọc lại kết quả. Bảng đối chứng dùng seed chung, không so trung bình ba seed M2 với một seed A1/loss trong cùng bảng.
+
+Hiện đã đủ 13/13 lượt đánh giá và SAM ở cả hai tập. Notebook 09 giữ log train/suy luận, bảng tổng hợp, nhận xét định lượng và hình phân tích. Chỉ cần chạy các cell đọc kết quả để tạo lại bảng/hình; không bật các cell train hoặc suy luận khi chỉ muốn xem lại. L1 nhỉnh hơn M2 rất ít về Dice test nhưng thấp hơn về IoU; các thứ hạng validation ở notebook 07 không được dùng thay cho kết quả cuối.
 
 ## 4. Chạy bằng terminal
 
@@ -215,6 +228,27 @@ Chỉ chạy một trong hai lệnh prepare theo tình trạng dữ liệu. Ki�
 Có thể thêm `--device cuda`, `--device cpu`, `--batch-size 4` hoặc `--epochs 20`; thay đổi điều kiện so sánh cần được ghi rõ. Hiện chưa có CLI resume; checkpoint được lưu để truy vết và đánh giá sau này.
 
 CLI SAM có `--limit N` để chẩn đoán ít ảnh; lượt này được đánh dấu diagnostic. Mặc định không tải trọng số nếu thiếu; `--download` cho phép tải trước suy luận, `--download-only` chỉ tải/xác minh. Test và external chỉ mở khi có `--final-evaluation`, dành cho bước 9 sau khi khóa protocol, ví dụ `python -m scripts.evaluate_sam --splits test external --final-evaluation`.
+
+Bước 9 có CLI thay cho notebook. Thứ tự đầy đủ:
+
+```powershell
+python -m scripts.evaluate lock
+python -m scripts.evaluate plan
+
+# Train seed 43/44 còn thiếu; có thể gọi riêng từng mô hình
+python -m scripts.evaluate train-missing --models M1
+python -m scripts.evaluate train-missing --models M2
+python -m scripts.evaluate train-missing --models M3
+
+# Chỉ nạp best.pt đã train, không tải encoder pretrained
+python -m scripts.evaluate evaluate
+python -m scripts.evaluate sam
+
+# Tạo lại bảng, biểu đồ, overlay từ CSV/mask đã lưu
+python -m scripts.evaluate report
+```
+
+Có thể chạy `evaluate` trước các lượt train bổ sung để có kết quả seed 42, rồi gọi lại sau; báo cáo luôn ghi rõ các seed còn thiếu. `--models M1` cũng dùng được với action `evaluate`. Khi chạy lại, kết quả hoàn tất phải qua kiểm tra hash trước khi dùng lại; lượt lỗi được lưu riêng trước khi thử lại. Không thay threshold hoặc chọn lại checkpoint từ kết quả test.
 
 ## 5. Dữ liệu, huấn luyện và đánh giá
 
@@ -258,6 +292,12 @@ Trọng số SAM lưu ở `checkpoints/sam/sam_vit_b_01ec64.pth`, tải từ URL
 
 Checkpoint train vẫn nằm trong `results/<mã thí nghiệm>/<run_id>/best.pt` và `last.pt`; thư mục `checkpoints/` trống trước bước SAM không có nghĩa là các lượt train không lưu trọng số. Khi chia sẻ một run SAM, giữ cả CSV, metadata và các mask dự đoán để thành viên khác tái tạo bảng/hình mà không suy luận lại.
 
+Kết quả mô hình train ở bước 9 lưu dưới `results/final/<lock_id>/<model>/seed<seed>/`: PNG mask gốc, metric từng ảnh, metadata checkpoint, phần cứng và thời gian. Suy luận cuối dùng float32 cho mọi kiến trúc, threshold 0.5, không augmentation; validation trong lượt train trước dùng AMP nên có thể sai khác số học nhỏ. SAM lưu theo cơ chế riêng tại `results/SAM/`, liên kết bằng `sam_selection.json` trong thư mục đánh giá cuối.
+
+Bảng tái tạo nằm tại `results/tables/final_<lock_id rút gọn>/`: kiến trúc, pretraining, loss, metric từng run, mean/std giữa seed, nhóm kích thước, nguồn tài nguyên và báo cáo Markdown. Hình nằm ở `results/figures/final_<lock_id rút gọn>/`. Bảng SAM tách riêng, công bố số oracle prompt hợp lệ. Các nhóm nhỏ/vừa/lớn dùng ngưỡng train **7.66% / 16.42%**, không tính lại từ tập đánh giá. Std mẫu chỉ có khi ít nhất hai seed; một seed được ghi rõ, không gán std=0.
+
+Overlay chọn cố định ca tốt/xấu/bất đồng trên cùng ảnh ở seed 42 cho từng bảng đối chứng. Sáu CSV `*_error_review.csv` đã được đối chiếu hình và ghi nhận dạng lỗi như bỏ sót, dự đoán ngoài nhãn, chỉ phủ một phần vùng lớn hoặc bỏ nhiều vùng nhãn. Vẽ lại không ghi đè ghi chú đã nhập. Đây là mô tả đầu ra, không xác nhận nguyên nhân lâm sàng; không tự suy ra lỗi phản sáng/biên mờ từ Dice. `coverage.json` ghi đủ 13/13 lượt và SAM; `findings.md` tổng hợp nhận xét từ số liệu hiện có. Kiểm tra lại 11.430 mask dự đoán và 762 bộ prompt khớp metric/CSV, sai số làm tròn float32 dưới 1e-7.
+
 ## 6. Kiểm thử và làm việc nhóm
 
 ```powershell
@@ -280,4 +320,4 @@ python -m tensorboard.main --logdir logs/tensorboard
 
 Event lưu dưới `logs/tensorboard/<model>/<run_id>/`. Đây là phát lại số liệu từ `history.csv`, timestamp phản ánh lúc xuất; không phải bằng chứng đã log trực tuyến trước đó. Xuất lại cùng đầu vào được bỏ qua; khi nguồn thay đổi, cần chọn thư mục xuất mới bằng `--output-dir`. Chia sẻ thư mục event hoặc quyền truy cập phù hợp cho giảng viên; chỉ mở viewer local chưa đáp ứng yêu cầu chia sẻ.
 
-Phần kỹ thuật bước 1–7 đã có kết quả validation M1/M2/M3/A1/L1/L2/L3 trên cùng split, seed 42. Cả bảy lượt đã có event TensorBoard cục bộ; việc chia sẻ log với giảng viên vẫn cần xác nhận. Nhóm xác nhận chưa nộp proposal/milestone; các mục này không được coi là hoàn tất chỉ vì notebook đã chạy. Cần hoàn thiện các mốc theo template ACL và yêu cầu của giảng viên. Bước 8 đã hoàn tất đánh giá SAM S1/S2 trên validation, lưu đủ prompt, metric và 300 mask dự đoán. Lặp seed cho mô hình train theo ngân sách, test/external, báo cáo cuối, slide và công bố công cụ hỗ trợ thuộc công việc tiếp theo.
+Phần thực nghiệm bước 1–9 đã có kết quả validation, đánh giá cuối test/ClinicDB và lặp seed theo ngân sách đã khóa. Bảy lượt seed 42 đã có event TensorBoard cục bộ; cần xuất log cho các seed bổ sung khi chia sẻ toàn bộ quá trình. Việc chia sẻ với giảng viên vẫn cần xác nhận. Nhóm xác nhận chưa nộp proposal/milestone; các mục này không được coi là hoàn tất chỉ vì notebook đã chạy. Báo cáo theo template ACL, slide, chia sẻ weights/log và công bố công cụ hỗ trợ tiếp tục ở bước 10.

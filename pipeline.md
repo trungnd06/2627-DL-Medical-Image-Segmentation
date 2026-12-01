@@ -1,6 +1,6 @@
 # Pipeline thực hiện Đề tài 2 — Phân đoạn ảnh y tế
 
-Notebook 01–08 và toàn bộ thí nghiệm dùng duy nhất bộ split cố định tại `splits/`. Các danh sách ID được theo dõi bằng Git; không tự chia lại trước mỗi lượt train.
+Notebook 01–09 và toàn bộ thí nghiệm dùng duy nhất bộ split cố định tại `splits/`. Các danh sách ID được theo dõi bằng Git; không tự chia lại trước mỗi lượt train.
 
 
 ## 1. Phạm vi và yêu cầu
@@ -236,7 +236,7 @@ Quy ước box là XYXY inclusive theo chỉ số tâm pixel gốc, bắt đầu
 
 Mặc định đánh giá validation. Run lưu riêng dưới `results/SAM/`, gồm prompt, chất lượng ứng viên, metric từng ảnh, mask gốc, nguồn mã/trọng số, checksum split và bảng/hình tái tạo được mà không suy luận lại. GT rỗng được ghi không áp dụng; lượt diagnostic hoặc chưa hoàn tất không vào bảng chính. Test/ClinicDB dành cho bước 9, chỉ chạy qua tham số đánh giá cuối sau khi khóa thiết lập.
 
-**Trạng thái:** hoàn tất S1/S2 trên 150 ảnh Kvasir validation, run `20261201T042846Z_eef5a8`. S1 đạt Dice/IoU **0.5817/0.4949**, S2 đạt **0.8733/0.8075**; không có GT rỗng. Đã lưu 150 bộ prompt, 300 dòng metric, 300 mask dự đoán, bảng và hình trong notebook 08. S2 có Dice cao hơn S1 trên 122/150 ảnh, nhưng không tốt hơn trên mọi ảnh. Nhận xét công bố cả ca khó, sai lệch điểm chất lượng SAM và ảnh hưởng của pixel foreground rời rạc đến box bao toàn bộ nhãn. Test/ClinicDB chưa đánh giá, dành cho bước 9.
+**Trạng thái:** hoàn tất S1/S2 trên 150 ảnh Kvasir validation, run `20261201T042846Z_eef5a8`. S1 đạt Dice/IoU **0.5817/0.4949**, S2 đạt **0.8733/0.8075**; không có GT rỗng. Đã lưu 150 bộ prompt, 300 dòng metric, 300 mask dự đoán, bảng và hình trong notebook 08. S2 có Dice cao hơn S1 trên 122/150 ảnh, nhưng không tốt hơn trên mọi ảnh. Nhận xét công bố cả ca khó, sai lệch điểm chất lượng SAM và ảnh hưởng của pixel foreground rời rạc đến box bao toàn bộ nhãn. Đánh giá test/ClinicDB đã thực hiện riêng ở bước 9 sau khi khóa cấu hình.
 
 ### Bước 9 — Khóa cấu hình, đánh giá và phân tích
 
@@ -262,6 +262,16 @@ Giải thích các lỗi: polyp nhỏ, biên mờ, phản sáng, nếp gấp ni�
 Attention map/Grad-CAM có thể bổ sung nếu phù hợp với câu hỏi; ưu tiên hình phân đoạn và phân tích lỗi rõ ràng. Ghi giới hạn về split theo ảnh, dữ liệu một lớp, số seed, ngân sách tinh chỉnh và tính phụ thuộc prompt của SAM.
 
 **Sản phẩm:** CSV từng ảnh và bảng tổng hợp trong `results/tables/`, hình trong `results/figures/`, script/notebook tái tạo bảng chính.
+
+Triển khai tại `notebooks/09_final_evaluation.ipynb`, `configs/final_evaluation.yaml` và CLI `python -m scripts.evaluate`. Kế hoạch đã chốt theo ngân sách: M1/M2/M3 lặp seed **42/43/44**; A1 và L1/L2/L3 giữ **42**. Tái sử dụng 7 lượt seed 42, chỉ cần 6 lượt train bổ sung, tổng **13 cặp model/seed**. Bảng pretraining/loss dùng seed chung 42; không trộn với trung bình ba seed của bảng kiến trúc.
+
+Trước suy luận, tạo/xác minh `configs/evaluation_lock.json`, gồm cấu hình thực nghiệm, checksum dữ liệu/split, ngưỡng kích thước từ train, quy tắc SAM, mã suy luận và các checkpoint hiện có. File lock được theo dõi bằng Git, không tự ghi đè sau khi xem test. Các seed bổ sung chọn lượt full tương thích hoàn tất sớm nhất, không chọn bằng test. Checkpoint mỗi run vẫn chọn duy nhất bằng validation Dice.
+
+Đánh giá mô hình train dùng float32, không augmentation, bỏ padding rồi khôi phục logits về ảnh gốc và áp sigmoid ≥ 0.5. Run hoàn tất được kiểm tra trước khi dùng lại, không suy luận lại chỉ để vẽ hình. SAM không lặp seed train; chạy S1/S2 trên cả hai tập với protocol bước 8 và bảng riêng. Mean ± std là thống kê giữa các run; một seed không có std. Các bảng công bố số seed thực tế và các lượt còn thiếu.
+
+Hình đối chứng tại seed 42 chọn hai ảnh Dice trung bình thấp nhất, hai ảnh cao nhất và hai ảnh bất đồng lớn nhất, bỏ ID lặp. CSV rà lỗi cho người đọc bổ sung nguyên nhân theo overlay và được bảo vệ khi vẽ lại. Báo cáo tổng hợp gồm Dice/IoU, Precision/Recall, nhóm kích thước, chênh lệch giữa nguồn và tài nguyên thực thi; không tự gán nguyên nhân từ metric.
+
+**Trạng thái:** đã hoàn tất 13/13 lượt model/seed trên 150 ảnh test và 612 ảnh ClinicDB, cùng S1/S2 SAM ở hai tập. M3 đạt Dice **0.8923 ± 0.0041** trên test, **0.8432 ± 0.0052** trên ClinicDB; các bảng kiến trúc dùng ba seed, pretraining/loss dùng seed 42. S2 SAM đạt Dice **0.8475 / 0.8968** trên test/ClinicDB với oracle box. Đã đối chiếu 11.430 mask dự đoán, 762 bộ prompt và metric từng ảnh; sai số làm tròn dưới 1e-7. Sáu hình đối chứng ở seed 42 đã được rà và ghi chú dạng lỗi, không gán nguyên nhân lâm sàng. Notebook 09 giữ nguyên log train/suy luận, có bảng, biểu đồ và nhận xét theo kết quả cuối. `coverage.json` ghi đầy đủ theo kế hoạch; báo cáo học phần và sản phẩm nộp tiếp tục ở bước 10.
 
 ### Bước 10 — Báo cáo, mã nguồn, slide và vấn đáp
 
