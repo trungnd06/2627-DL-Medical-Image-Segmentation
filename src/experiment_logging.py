@@ -30,7 +30,7 @@ def _digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def export_tensorboard(project_root, models=EXPERIMENTS, output_dir='logs/tensorboard'):
+def export_tensorboard(project_root, models=EXPERIMENTS, output_dir='logs/tensorboard', *, runs=None):
     """Explicit CSV replay; event timestamps represent export time, not past training.
 
     Repeated exports of unchanged input are skipped to avoid duplicate curves.
@@ -41,8 +41,9 @@ def export_tensorboard(project_root, models=EXPERIMENTS, output_dir='logs/tensor
     if not destination.is_relative_to(root):
         raise ValueError('TensorBoard output must stay inside the repository')
     exports = []
-    for model in models:
-        directory = find_completed_run(root, model)
+    selected = ([(model, find_completed_run(root, model)) for model in models] if runs is None
+                else [(model, find_completed_run(root, model, run_dir=directory)) for model, directory in runs])
+    for model, directory in selected:
         if directory is None:
             continue
         metadata = json.loads((directory / 'metadata.json').read_text(encoding='utf-8'))
@@ -86,3 +87,19 @@ def export_tensorboard(project_root, models=EXPERIMENTS, output_dir='logs/tensor
             'event_files_sha256': events}, indent=2) + '\n', encoding='utf-8')
         exports.append({'model': model, 'run_dir': directory, 'log_dir': log_dir, 'cached': False})
     return exports
+
+
+def export_final_tensorboard(project_root, config_path='configs/final_evaluation.yaml',
+                             output_dir='logs/tensorboard'):
+    """Export every model/seed selected by the frozen final protocol, or fail if missing."""
+    from .evaluation_protocol import load_protocol, planned_pairs, select_run
+
+    root = Path(project_root).resolve()
+    lock = load_protocol(root, config_path)
+    runs = []
+    for model, seed in planned_pairs(lock):
+        directory, _ = select_run(root, lock, model, seed)
+        if directory is None:
+            raise FileNotFoundError(f'Missing final training run: {model}/seed{seed}')
+        runs.append((model, directory))
+    return export_tensorboard(root, output_dir=output_dir, runs=runs)

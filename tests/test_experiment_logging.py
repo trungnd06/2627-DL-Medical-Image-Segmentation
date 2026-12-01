@@ -1,9 +1,10 @@
 import csv
+import shutil
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from src.experiment_logging import SCALAR_COLUMNS, export_tensorboard
+from src.experiment_logging import SCALAR_COLUMNS, export_final_tensorboard, export_tensorboard
 from test_comparison import saved_run
 from test_data_preparation import temporary_workspace
 
@@ -44,6 +45,33 @@ class FakeWriter:
 
 
 class ExperimentLoggingTests(unittest.TestCase):
+    def test_final_plan_exports_each_seed_and_reuses_existing_events(self):
+        with temporary_workspace() as root:
+            first = export_fixture(root)
+            second = first.with_name('20260102_complete_seed43')
+            shutil.copytree(first, second)
+            lock = {'configs': {'M2': {}},
+                    'plan': {'seeds': [42, 43], 'repeat_models': ['M2'], 'single_seed': 42}}
+            with patch('src.evaluation_protocol.load_protocol', return_value=lock), \
+                    patch('src.evaluation_protocol.select_run', side_effect=[(first, {}), (second, {})]), \
+                    patch('src.experiment_logging._summary_writer', return_value=FakeWriter):
+                exports = export_final_tensorboard(root)
+            self.assertEqual([row['run_dir'] for row in exports], [first, second])
+            with patch('src.experiment_logging._summary_writer', side_effect=AssertionError('Duplicate export')):
+                cached = export_tensorboard(root, runs=[('M2', first), ('M2', second)])
+            self.assertTrue(all(row['cached'] for row in cached))
+
+    def test_missing_seed_fails_before_creating_events(self):
+        with temporary_workspace() as root:
+            first = export_fixture(root)
+            lock = {'configs': {'M2': {}},
+                    'plan': {'seeds': [42, 43], 'repeat_models': ['M2'], 'single_seed': 42}}
+            with patch('src.evaluation_protocol.load_protocol', return_value=lock), \
+                    patch('src.evaluation_protocol.select_run', side_effect=[(first, {}), (None, None)]):
+                with self.assertRaisesRegex(FileNotFoundError, 'M2/seed43'):
+                    export_final_tensorboard(root)
+            self.assertFalse((root / 'logs/tensorboard').exists())
+
     def test_csv_steps_export_once_and_changed_inputs_are_not_silently_reused(self):
         with temporary_workspace() as root:
             directory = export_fixture(root)
