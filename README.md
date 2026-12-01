@@ -10,6 +10,7 @@ Notebook 04–08 trình bày kết quả validation của M1/M2/M3/A1, các loss
 
 ```text
 Medical-Image-Segmentation/
+├── .gitattributes                    # Quy tắc xuống dòng để giữ checksum khi checkout
 ├── README.md                         # Cài đặt và cách chạy
 ├── pipeline.md                       # Yêu cầu, kế hoạch và thí nghiệm
 ├── requirements.txt                  # Chuẩn bị dữ liệu và notebook
@@ -77,6 +78,7 @@ Medical-Image-Segmentation/
 │   ├── preview_data.py              # Kiểm tra pipeline đầu vào
 │   ├── train.py                     # Train M1/M2/M3/A1
 │   ├── export_tensorboard.py        # Tạo log TensorBoard, không train lại
+│   ├── package_artifacts.py         # Đóng gói và kiểm tra bộ kết quả chia sẻ
 │   ├── evaluate.py                  # Bước 9: lock, lặp seed, đánh giá và tái tạo báo cáo
 │   ├── evaluate_sam.py              # Đánh giá SAM hoặc đọc run đã lưu từ terminal
 │   └── predict.py                   # [khung] Dự đoán ảnh mới
@@ -116,9 +118,11 @@ conda activate medical-seg
 | --- | --- |
 | `requirements.txt` | Chỉ tải/chuẩn bị dữ liệu, chạy notebook 01–02; không cần PyTorch |
 | `requirements-training.txt` | Chạy notebook 03–07; tự bao gồm file trên và thêm PyTorch, SMP, Transformers, TensorBoard |
-| `requirements-sam.txt` | Chạy notebook 08; bao gồm môi trường train và thêm SDK SAM chính thức, SciPy, OpenCV |
+| `requirements-sam.txt` | Chạy notebook 08–09; bao gồm môi trường train và thêm SDK SAM chính thức, SciPy, OpenCV |
 
 Không cần cài lần lượt từng file. Chọn bản PyTorch phù hợp rồi cài `requirements-training.txt` cho các mô hình train, hoặc `requirements-sam.txt` nếu làm cả bước SAM.
+
+Pillow được cố định ở **12.0.0**, khớp phiên bản tạo hash ảnh và hồ sơ `splits/data_audit.json`. Cả môi trường dữ liệu, train và SAM đều kế thừa phiên bản này từ `requirements.txt`. Nếu đã có môi trường, cài lại file requirements tương ứng rồi restart kernel; không cần train lại hoặc tạo lại split. Kiểm tra phiên bản bằng `python -c "from PIL import __version__; print(__version__)"`. Không tự cập nhật Pillow khi đang tái tạo thí nghiệm đã khóa.
 
 Máy có NVIDIA và driver tương thích CUDA 12.6:
 
@@ -306,18 +310,66 @@ python -m unittest discover -s tests -v
 
 Mọi thành viên dùng đường dẫn tương đối, cùng requirements, danh sách split và quyết định rà được theo dõi bằng Git. Không phụ thuộc tên môi trường hoặc ổ đĩa của tác giả. Import module không thực hiện tải, train hoặc ghi kết quả. Khi chia sẻ kết quả đầy đủ, cung cấp thư mục run qua nơi lưu trữ phù hợp; không đưa trọng số lớn vào Git.
 
+`.gitattributes` cố định định dạng checkout trên Windows/Linux, không phụ thuộc `core.autocrlf` của từng máy. Mã nguồn và split TXT dùng LF; CSV, `src/training.py` và một số hồ sơ JSON giữ CRLF theo byte đã được ghi nhận trong checksum. Đây là các ngoại lệ để bảo toàn thí nghiệm hiện có, không thay đổi logic hoặc nhãn. Không dùng lệnh chuyển xuống dòng hàng loạt hay tạo lại `evaluation_lock.json` để bỏ qua lỗi checksum.
+
+Kiểm tra riêng hai điều kiện tái tạo này bằng:
+
+```powershell
+python -m unittest discover -s tests -p test_repository_portability.py -v
+```
+
+Kiểm thử tạo Git index và checkout trong thư mục tạm cục bộ, thử cả `core.autocrlf=true/false`, rồi đối chiếu mã nguồn, split và hồ sơ với checksum gốc. Nếu dữ liệu đã tải, kiểm thử còn mở protocol trong một tiến trình Python mới từ thư mục checkout. Không truy cập mạng, tải trọng số hoặc chạy train. Thành viên nhận repo vẫn cần dữ liệu và các run chia sẻ như hướng dẫn ở trên để tái tạo đầy đủ kết quả.
+
 Kiểm thử SAM không tải checkpoint: dùng dữ liệu tổng hợp để kiểm tra prompt, lựa chọn ứng viên, metric, mask gốc và đọc lại kết quả. Kiểm tra tích hợp SDK chính thức dùng mạng nhỏ với trọng số ngẫu nhiên; được bỏ qua nếu chưa cài SDK. Cài `requirements-sam.txt` để chạy đầy đủ các kiểm tra SAM.
 
-## 7. Log và sản phẩm cần nộp
+## 7. Checkpoint, kết quả và log chia sẻ
+
+Bộ thực nghiệm được chia sẻ tại [GitHub Release: Step 9 artifacts](https://github.com/trungnd06/2627-DL-Medical-Image-Segmentation/releases/tag/step09-artifacts-20261201), theo protocol `42d4e631582c`. Repo và Release công khai; người nhận có thể tải mà không cần tài khoản GitHub. Trọng số và kết quả nằm trong **Assets**, không nằm trong lịch sử Git.
+
+| Gói tải | Nội dung |
+| --- | --- |
+| [weights-M1.zip](https://github.com/trungnd06/2627-DL-Medical-Image-Segmentation/releases/download/step09-artifacts-20261201/weights-M1.zip) | U-Net M1, seed 42/43/44 |
+| [weights-M2.zip](https://github.com/trungnd06/2627-DL-Medical-Image-Segmentation/releases/download/step09-artifacts-20261201/weights-M2.zip) | U-Net–ResNet34 ImageNet M2, seed 42/43/44 |
+| [weights-M3.zip](https://github.com/trungnd06/2627-DL-Medical-Image-Segmentation/releases/download/step09-artifacts-20261201/weights-M3.zip) | SegFormer-B0 M3, seed 42/43/44 |
+| [weights-ablations.zip](https://github.com/trungnd06/2627-DL-Medical-Image-Segmentation/releases/download/step09-artifacts-20261201/weights-ablations.zip) | A1 và L1/L2/L3, seed 42 |
+| [results.zip](https://github.com/trungnd06/2627-DL-Medical-Image-Segmentation/releases/download/step09-artifacts-20261201/results.zip) | Cấu hình, metadata, history và metric validation của 13 run; CSV, mask, bảng/hình test–ClinicDB; hai lượt SAM validation/final và thống kê dữ liệu |
+| [tensorboard.zip](https://github.com/trungnd06/2627-DL-Medical-Image-Segmentation/releases/download/step09-artifacts-20261201/tensorboard.zip) | Event và hồ sơ checksum cho đủ 13 lượt train |
+| [source-snapshot.zip](https://github.com/trungnd06/2627-DL-Medical-Image-Segmentation/releases/download/step09-artifacts-20261201/source-snapshot.zip) | Bản mã nguồn, notebook, requirements, cấu hình và split tại thời điểm đóng gói |
+| [artifact_manifest.json](https://github.com/trungnd06/2627-DL-Medical-Image-Segmentation/releases/download/step09-artifacts-20261201/artifact_manifest.json), [SHA256SUMS.txt](https://github.com/trungnd06/2627-DL-Medical-Image-Segmentation/releases/download/step09-artifacts-20261201/SHA256SUMS.txt) | Danh sách model/seed/run, checksum từng tệp và từng gói ZIP |
+
+Các gói giữ đường dẫn tương đối từ gốc repo, ví dụ `results/M1/<run_id>/best.pt`; giải nén trực tiếp vào repo, không thêm thư mục bao ngoài. `best.pt` giữ nguyên byte của checkpoint đã dùng đánh giá cuối. Không kèm `last.pt`, dữ liệu ảnh/mask gốc, run smoke hoặc kết quả thuộc protocol cũ. Trọng số SAM gốc tải bằng `python -m scripts.evaluate_sam --download-only`, có URL/checksum trong cấu hình.
+
+Để xem log và các bảng/hình đã xuất, chỉ cần `results.zip` và `tensorboard.zip`. Muốn chạy lại toàn bộ lệnh tạo báo cáo bên dưới hoặc suy luận, tải thêm bốn gói weights cùng mã nguồn và dữ liệu gốc: bước vẽ learning curves có kiểm tra checksum checkpoint, dù không nạp mô hình. `source-snapshot.zip` ghi lại các file làm việc tại thời điểm đóng gói, bao gồm thay đổi chưa commit; checksum từng file nằm trong manifest. Hai mục **Source code** do GitHub tự tạo chỉ phản ánh commit gắn tag, không thay cho gói snapshot này.
+
+Tải các Assets vào `logs/releases/42d4e631582c/`. Khi nhận đủ bộ, kiểm tra và khôi phục từ gốc repo:
+
+```powershell
+$releaseDir = "logs/releases/42d4e631582c"
+python -m scripts.package_artifacts --verify $releaseDir
+Get-ChildItem "$releaseDir/*.zip" | ForEach-Object {
+    Expand-Archive -LiteralPath $_.FullName -DestinationPath . -Force
+}
+
+# Tải/xác minh dữ liệu gốc nếu máy chưa có; giữ nguyên split đã chốt
+python -m scripts.prepare_data --project-root . --download
+
+# Đọc CSV/mask đã lưu để tạo lại bảng/hình, không chạy suy luận
+python -m scripts.evaluate report
+python -m tensorboard.main --logdir logs/tensorboard
+```
+
+Nếu bản clone chưa có `scripts/package_artifacts.py`, giải nén `source-snapshot.zip` vào gốc repo trước khi chạy lệnh kiểm tra. Lệnh kiểm tra đối chiếu SHA-256 cả gói và từng tệp bên trong, đồng thời kiểm tra đường dẫn ZIP. Giải nén snapshot ghi đè file trùng tên; dùng bản clone sạch khi khôi phục bộ thực nghiệm.
 
 Theo PDF đề bài, log huấn luyện cần được chia sẻ với giảng viên bằng TensorBoard hoặc W&B. Có thể xuất các lượt đã hoàn tất từ CSV, không cần train lại:
 
 ```powershell
 python -m pip install -r requirements-training.txt
-python -m scripts.export_tensorboard --project-root .
+python -m scripts.export_tensorboard --project-root . --final-plan
 python -m tensorboard.main --logdir logs/tensorboard
 ```
 
-Event lưu dưới `logs/tensorboard/<model>/<run_id>/`. Đây là phát lại số liệu từ `history.csv`, timestamp phản ánh lúc xuất; không phải bằng chứng đã log trực tuyến trước đó. Xuất lại cùng đầu vào được bỏ qua; khi nguồn thay đổi, cần chọn thư mục xuất mới bằng `--output-dir`. Chia sẻ thư mục event hoặc quyền truy cập phù hợp cho giảng viên; chỉ mở viewer local chưa đáp ứng yêu cầu chia sẻ.
+Event lưu dưới `logs/tensorboard/<model>/<run_id>/`. `--final-plan` lấy đủ 13 lượt theo lock, gồm M1/M2/M3 seed 42/43/44 và A1/L1/L2/L3 seed 42; báo lỗi nếu thiếu run. Bỏ cờ này chỉ xuất lượt hoàn tất mới nhất của mỗi mô hình. Đây là phát lại số liệu từ `history.csv`, timestamp phản ánh lúc xuất; không phải log trực tuyến trong lúc train. Xuất lại cùng đầu vào được bỏ qua; khi nguồn thay đổi, cần chọn thư mục xuất mới bằng `--output-dir`.
 
-Phần thực nghiệm bước 1–9 đã có kết quả validation, đánh giá cuối test/ClinicDB và lặp seed theo ngân sách đã khóa. Bảy lượt seed 42 đã có event TensorBoard cục bộ; cần xuất log cho các seed bổ sung khi chia sẻ toàn bộ quá trình. Việc chia sẻ với giảng viên vẫn cần xác nhận. Nhóm xác nhận chưa nộp proposal/milestone; các mục này không được coi là hoàn tất chỉ vì notebook đã chạy. Báo cáo theo template ACL, slide, chia sẻ weights/log và công bố công cụ hỗ trợ tiếp tục ở bước 10.
+Tạo bộ chia sẻ mới từ các kết quả cục bộ bằng `python -m scripts.package_artifacts`. Lệnh xác minh protocol, checkpoint, kết quả và event trước khi đóng gói vào `logs/releases/<lock_id ngắn>/`; không train hoặc tải lên mạng. Không ghi đè gói đã tồn tại; dùng `--output-dir logs/releases-new` cho lần đóng gói tiếp theo.
+
+Phần thực nghiệm bước 1–9 đã có kết quả validation, đánh giá cuối test/ClinicDB và lặp seed theo ngân sách đã khóa. Đủ 13 lượt có event TensorBoard được chia sẻ cùng checkpoint và kết quả qua Release ở trên. Link công khai cung cấp quyền tải; việc giảng viên đã nhận hoặc mở link vẫn cần nhóm xác nhận. Proposal và milestone không cần nộp theo cập nhật của nhóm. Báo cáo theo template ACL, slide và công bố công cụ hỗ trợ tiếp tục ở bước 10.
