@@ -1,6 +1,6 @@
 # Pipeline thực hiện Đề tài 2 — Phân đoạn ảnh y tế
 
-Notebook 01–07 và toàn bộ thí nghiệm dùng duy nhất bộ split cố định tại `splits/`. Các danh sách ID được theo dõi bằng Git; không tự chia lại trước mỗi lượt train.
+Notebook 01–08 và toàn bộ thí nghiệm dùng duy nhất bộ split cố định tại `splits/`. Các danh sách ID được theo dõi bằng Git; không tự chia lại trước mỗi lượt train.
 
 
 ## 1. Phạm vi và yêu cầu
@@ -229,6 +229,14 @@ Nếu SAM trả nhiều mask, chọn theo điểm chất lượng do SAM dự đ
 Trình bày S1/S2 ở bảng riêng, ghi rõ dữ liệu và thông tin bổ sung mà prompt cung cấp. Không gộp thứ hạng với U-Net/SegFormer mà bỏ qua khác biệt này.
 
 **Sản phẩm:** bảng SAM, danh sách prompt, quy tắc chọn mask và hình minh họa.
+
+Triển khai tại `notebooks/08_sam_zero_shot.ipynb`, `configs/sam.yaml` và CLI `python -m scripts.evaluate_sam`. Mã mô hình dùng SDK SAM chính thức, khóa commit `dca509fe793f601edb92606367a655c15ac00fdf`; trọng số ViT-B gốc tải từ Meta, kiểm tra SHA-256 trước khi nạp. Môi trường bổ sung nằm trong `requirements-sam.txt`.
+
+Quy ước box là XYXY inclusive theo chỉ số tâm pixel gốc, bắt đầu từ 0. Ảnh gốc đi trực tiếp qua `SamPredictor`: giữ tỷ lệ, cạnh dài 1024, padding phải/dưới theo SAM; không qua letterbox 256 × 256 của CNN. Dùng float32; logits đã hậu xử lý về kích thước gốc được nhị phân hóa tại > 0. Mỗi ảnh dùng chung embedding cho hai prompt, không truyền mask/logits của S1 sang S2.
+
+Mặc định đánh giá validation. Run lưu riêng dưới `results/SAM/`, gồm prompt, chất lượng ứng viên, metric từng ảnh, mask gốc, nguồn mã/trọng số, checksum split và bảng/hình tái tạo được mà không suy luận lại. GT rỗng được ghi không áp dụng; lượt diagnostic hoặc chưa hoàn tất không vào bảng chính. Test/ClinicDB dành cho bước 9, chỉ chạy qua tham số đánh giá cuối sau khi khóa thiết lập.
+
+**Trạng thái:** hoàn tất S1/S2 trên 150 ảnh Kvasir validation, run `20261201T042846Z_eef5a8`. S1 đạt Dice/IoU **0.5817/0.4949**, S2 đạt **0.8733/0.8075**; không có GT rỗng. Đã lưu 150 bộ prompt, 300 dòng metric, 300 mask dự đoán, bảng và hình trong notebook 08. S2 có Dice cao hơn S1 trên 122/150 ảnh, nhưng không tốt hơn trên mọi ảnh. Nhận xét công bố cả ca khó, sai lệch điểm chất lượng SAM và ảnh hưởng của pixel foreground rời rạc đến box bao toàn bộ nhãn. Test/ClinicDB chưa đánh giá, dành cho bước 9.
 
 ### Bước 9 — Khóa cấu hình, đánh giá và phân tích
 

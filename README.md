@@ -4,7 +4,7 @@ Phân vùng polyp trong ảnh nội soi bằng học sâu. Dữ liệu gồm Kva
 
 Dự án dùng **một bộ split cố định tại `splits/`**: 700 ảnh Kvasir train, 150 validation, 150 test và 612 ảnh ClinicDB external. Các nhóm confirmed/unsure được giữ cùng tập theo quy trình rà ảnh. Không tự chia lại trước mỗi lượt train.
 
-Đã có kết quả huấn luyện M1/M2/M3/A1 và ba thí nghiệm loss L1/L2/L3 trên cùng split hiện tại. Các điểm đang báo cáo là validation, seed 42. M3 đạt Dice 0.9017 và IoU 0.8440; bảng kiến trúc nằm trong notebook 06. Notebook 07 đối chiếu BCE+Dice, Dice, Focal và Tversky: M2 có Dice/IoU cao nhất, Focal có Precision cao nhất, Tversky có Recall cao nhất trong các lượt đã thử. SAM vẫn là phần dự kiến hoặc khung.
+Đã có kết quả huấn luyện M1/M2/M3/A1 và ba thí nghiệm loss L1/L2/L3 trên cùng split hiện tại. Các điểm đang báo cáo là validation, seed 42. M3 đạt Dice 0.9017 và IoU 0.8440; bảng kiến trúc nằm trong notebook 06. Notebook 07 đối chiếu BCE+Dice, Dice, Focal và Tversky: M2 có Dice/IoU cao nhất, Focal có Precision cao nhất, Tversky có Recall cao nhất trong các lượt đã thử. Notebook 08 đã đánh giá SAM ViT-B với oracle prompt trên 150 ảnh validation: S1 đạt Dice/IoU 0.5817/0.4949, S2 đạt 0.8733/0.8075. Bảng SAM được trình bày riêng do prompt sử dụng thông tin từ nhãn thật.
 
 ## 1. Cấu trúc dự án
 
@@ -14,6 +14,7 @@ Medical-Image-Segmentation/
 ├── pipeline.md                       # Yêu cầu, kế hoạch và thí nghiệm
 ├── requirements.txt                  # Chuẩn bị dữ liệu và notebook
 ├── requirements-training.txt         # Thêm thư viện huấn luyện
+├── requirements-sam.txt              # Thêm SAM gốc, SciPy và OpenCV
 ├── notebooks/                        # Gọi module, bảng và hình minh họa
 │   ├── 01_download_data.ipynb        # Tải/xác minh nguồn và xem ảnh–mask
 │   ├── 02_prepare_data.ipynb         # Thống kê, rà gần trùng và kiểm tra split
@@ -21,7 +22,8 @@ Medical-Image-Segmentation/
 │   ├── 04_train_unet.ipynb           # Train M1, learning curves và dự đoán
 │   ├── 05_train_pretrained_unet.ipynb # Train M2/A1 và so sánh validation
 │   ├── 06_train_segformer.ipynb      # Train M3, so sánh CNN/SegFormer và phân tích ảnh
-│   └── 07_loss_ablation.ipynb        # Train L1/L2/L3, so sánh loss với M2
+│   ├── 07_loss_ablation.ipynb        # Train L1/L2/L3, so sánh loss với M2
+│   └── 08_sam_zero_shot.ipynb        # SAM đóng băng, điểm/box oracle và phân tích
 ├── configs/                          # Một cấu hình cho mỗi thí nghiệm
 │   ├── unet.yaml                    # M1: U-Net khởi tạo ngẫu nhiên
 │   ├── pretrained_unet.yaml         # M2: encoder ResNet34 ImageNet
@@ -30,7 +32,7 @@ Medical-Image-Segmentation/
 │   ├── loss_focal.yaml              # L2: cùng mô hình + Binary Focal
 │   ├── loss_tversky.yaml            # L3: cùng mô hình + Tversky
 │   ├── segformer.yaml               # M3: encoder MiT-B0 ImageNet, decoder nhị phân
-│   └── sam.yaml                     # [khung] SAM và prompt
+│   └── sam.yaml                     # SAM ViT-B, nguồn/checksum và protocol S1/S2
 ├── src/                              # Logic dùng chung
 │   ├── datasets/
 │   │   ├── download.py              # Nguồn dữ liệu, checksum và tải
@@ -49,7 +51,7 @@ Medical-Image-Segmentation/
 │   │   ├── unet.py                  # U-Net tự cài M1
 │   │   ├── pretrained_unet.py       # U-Net–ResNet34 M2/A1
 │   │   ├── segformer.py             # SegFormer-B0, nạp encoder theo revision/checksum
-│   │   └── sam.py                   # [khung] SAM
+│   │   └── sam.py                   # Nạp/đóng băng SAM, preprocessing chính thức
 │   ├── training.py                  # Lượt train, scheduler và checkpoint
 │   ├── engine.py                    # Train/validation theo epoch
 │   ├── losses.py                    # BCE+Dice, Dice, Focal, Tversky; bỏ padding
@@ -58,6 +60,9 @@ Medical-Image-Segmentation/
 │   ├── comparison.py                # Chọn run theo checksum và bảng so sánh
 │   ├── model_analysis.py            # So sánh từng ảnh/nhóm kích thước và nạp checkpoint
 │   ├── loss_comparison.py           # Đối chứng loss, bốn metric và overlay cùng ảnh
+│   ├── sam_prompts.py               # Điểm EDT, box sát nhãn và chọn ứng viên
+│   ├── sam_evaluation.py            # Suy luận S1/S2, checksum, CSV và mask gốc
+│   ├── sam_reporting.py             # Bảng SAM riêng, phân tích theo ảnh và overlay
 │   ├── notebook_support.py          # Hiển thị kết quả, hình và bảng dùng chung
 │   ├── experiment_logging.py        # Xuất CSV đã lưu thành TensorBoard
 │   └── utils.py                     # Cấu hình và seed
@@ -67,7 +72,7 @@ Medical-Image-Segmentation/
 │   ├── train.py                     # Train M1/M2/M3/A1
 │   ├── export_tensorboard.py        # Tạo log TensorBoard, không train lại
 │   ├── evaluate.py                  # [khung] Đánh giá checkpoint
-│   ├── evaluate_sam.py              # [khung] Đánh giá SAM
+│   ├── evaluate_sam.py              # Đánh giá SAM hoặc đọc run đã lưu từ terminal
 │   └── predict.py                   # [khung] Dự đoán ảnh mới
 ├── splits/                           # Đầu vào nhỏ cần theo dõi bằng Git
 │   ├── kvasir_train.txt             # 700 ID train
@@ -84,7 +89,7 @@ Medical-Image-Segmentation/
 │   └── dataset_manifest.json        # Nguồn và checksum ảnh/mask
 ├── results/                          # Run, checkpoint, CSV và hình tự sinh
 ├── logs/                             # Kiểm tra, cache và sản phẩm cục bộ
-├── checkpoints/                      # Thư mục dự phòng cho trọng số cục bộ
+├── checkpoints/                      # Trọng số SAM tải sẵn; trọng số train nằm trong run
 └── report/                           # Tài liệu báo cáo của nhóm
 ```
 
@@ -99,14 +104,15 @@ conda create -n medical-seg python=3.12 -y
 conda activate medical-seg
 ```
 
-### Vì sao có hai file requirements?
+### Các nhóm thư viện
 
 | File | Dùng khi nào? |
 | --- | --- |
 | `requirements.txt` | Chỉ tải/chuẩn bị dữ liệu, chạy notebook 01–02; không cần PyTorch |
 | `requirements-training.txt` | Chạy notebook 03–07; tự bao gồm file trên và thêm PyTorch, SMP, Transformers, TensorBoard |
+| `requirements-sam.txt` | Chạy notebook 08; bao gồm môi trường train và thêm SDK SAM chính thức, SciPy, OpenCV |
 
-**Không cần cài lần lượt cả hai.** Để chạy toàn bộ dự án hiện tại, chọn bản PyTorch phù hợp rồi cài `requirements-training.txt`.
+Không cần cài lần lượt từng file. Chọn bản PyTorch phù hợp rồi cài `requirements-training.txt` cho các mô hình train, hoặc `requirements-sam.txt` nếu làm cả bước SAM.
 
 Máy có NVIDIA và driver tương thích CUDA 12.6:
 
@@ -128,6 +134,14 @@ Nếu chỉ chạy notebook 01–02: `python -m pip install -r requirements.txt`
 
 M3 dùng `transformers==5.0.0`, `tokenizers==0.22.2` và `huggingface_hub==1.3.0`. Khi bổ sung M3 vào môi trường đang dùng, cài lại `requirements-training.txt` rồi restart kernel; không cần tạo lại môi trường hoặc chạy lại M1/M2/A1.
 
+SAM dùng mã nguồn gốc từ [facebookresearch/segment-anything](https://github.com/facebookresearch/segment-anything), khóa tại commit `dca509fe793f601edb92606367a655c15ac00fdf`. Máy cần có Git trong PATH để pip cài dependency này:
+
+```powershell
+python -m pip install -r requirements-sam.txt
+```
+
+Sau khi cài, restart kernel notebook 08. Không cần chạy lại notebook 04–07. Checkpoint SAM được tải riêng khi gọi lệnh tải hoặc cell tải trọng số.
+
 ## 3. Chạy bằng notebook
 
 Mở repo, chọn kernel đã cài thư viện rồi chạy theo thứ tự:
@@ -141,6 +155,7 @@ Mở repo, chọn kernel đã cài thư viện rồi chạy theo thứ tự:
 | 05 | Huấn luyện M2/A1 và đối chiếu với M1 trên cùng split |
 | 06 | Huấn luyện SegFormer-B0 M3 và so sánh M1/M2/M3 trên validation |
 | 07 | Huấn luyện Dice L1, Focal L2, Tversky L3 và so sánh với M2 |
+| 08 | Suy luận SAM ViT-B với oracle điểm/box, bảng riêng và hình dự đoán |
 
 Notebook 01 có thể truy cập Internet để xác minh nguồn ngay cả khi dữ liệu đã có. Notebook 02–03 chỉ dùng dữ liệu cục bộ; 02 kiểm tra và giữ nguyên các danh sách trong `splits/`. Clone repo phải lấy đủ bốn file TXT và các quyết định rà; không tạo lại danh sách chỉ từ seed.
 
@@ -155,6 +170,10 @@ Trong notebook 06, kiểm tra cấu hình rồi bật `RUN_M3` để chạy full
 Notebook 07 dùng cùng môi trường, không cần thư viện mới. Kiểm tra cấu hình rồi bật riêng `RUN_L1`, `RUN_L2`, `RUN_L3` khi muốn train từng lượt full; mặc định đều `False`. Mỗi lượt bắt đầu lại từ ImageNet và decoder/head theo cùng seed, không tiếp tục checkpoint M2. Kết quả lưu riêng `results/L1/`, `results/L2/`, `results/L3/`. Dùng `L1_RUN_DIR`/`L2_RUN_DIR`/`L3_RUN_DIR` để đọc từng lượt; `RUN_DIRS` chọn các lượt cho bảng chung. Module kiểm tra cả cấu hình ngoài loss và hash khởi tạo encoder/decoder/head trước khi so sánh. Bật `PLOT_LOSS_PREDICTIONS` để tạo overlay bốn cấu hình trên cùng ảnh. Bảng/CSV/JSON lưu dưới `results/tables/M2_L1_L2_L3_*`, hình dưới `results/figures/M2_L1_L2_L3_*`; biểu đồ chung so Dice/IoU/Precision/Recall, không so độ lớn loss khác loại.
 
 Sau khi restart kernel notebook 07, chạy cell môi trường để thiết lập thư mục gốc trước các cell đọc kết quả; có thể bỏ qua toàn bộ cell train. Ba lượt L1/L2/L3 đã hoàn tất ở seed 42 và có output cùng nhận xét trong notebook.
+
+Notebook 08 kiểm tra nguồn dữ liệu và prompt, tải/xác minh checkpoint khi được gọi, rồi chạy S1/S2 trên **150 ảnh validation**. Cài thư viện, tải trọng số và suy luận có cell riêng, mặc định tắt các thao tác này. `RUN_SAM` chạy đồng thời hai chiến lược trên cùng ảnh, mỗi ảnh chỉ tính embedding một lần. `SAM_RUN_DIR` chọn lượt đã lưu; cell kết quả chỉ cần CSV và mask dự đoán, không nạp SAM. Run diagnostic hoặc chưa hoàn tất không được dùng cho bảng chính.
+
+Notebook giữ output của lượt `20261201T042846Z_eef5a8`, gồm bảng, biểu đồ và phân tích các ca tốt/xấu. Thành viên clone repo có thể xem output đã lưu; muốn tạo lại bảng/hình cần chạy SAM để có run cục bộ hoặc nhận thư mục run đầy đủ. Không cần chạy lại suy luận chỉ để cập nhật cách trình bày nhận xét.
 
 ## 4. Chạy bằng terminal
 
@@ -180,11 +199,22 @@ python -m scripts.train --config configs/segformer.yaml --mode full --quiet
 python -m scripts.train --config configs/loss_dice.yaml --mode full --quiet
 python -m scripts.train --config configs/loss_focal.yaml --mode full --quiet
 python -m scripts.train --config configs/loss_tversky.yaml --mode full --quiet
+
+# Bước 8: tải/xác minh trọng số SAM gốc, không train
+python -m scripts.evaluate_sam --download-only
+
+# Đánh giá cả S1 và S2 trên toàn bộ validation
+python -m scripts.evaluate_sam --splits val --device auto
+
+# Tạo lại bảng/hình từ run đã lưu, không nạp checkpoint
+python -m scripts.evaluate_sam --report-only "results/SAM/<run_id>" --splits val
 ```
 
 Chỉ chạy một trong hai lệnh prepare theo tình trạng dữ liệu. Kiểm tra một epoch với 8 mẫu bằng `--mode smoke --samples 8 --epochs 1`; đây không phải kết quả baseline. Kiểm tra khả năng học khớp vài ảnh bằng `--mode overfit --samples 8 --epochs 200`. Các lệnh train chỉ chạy khi được gọi, import module không tự train hoặc tải trọng số.
 
 Có thể thêm `--device cuda`, `--device cpu`, `--batch-size 4` hoặc `--epochs 20`; thay đổi điều kiện so sánh cần được ghi rõ. Hiện chưa có CLI resume; checkpoint được lưu để truy vết và đánh giá sau này.
+
+CLI SAM có `--limit N` để chẩn đoán ít ảnh; lượt này được đánh dấu diagnostic. Mặc định không tải trọng số nếu thiếu; `--download` cho phép tải trước suy luận, `--download-only` chỉ tải/xác minh. Test và external chỉ mở khi có `--final-evaluation`, dành cho bước 9 sau khi khóa protocol, ví dụ `python -m scripts.evaluate_sam --splits test external --final-evaluation`.
 
 ## 5. Dữ liệu, huấn luyện và đánh giá
 
@@ -210,6 +240,24 @@ M3 dùng [MiT-B0 ImageNet của NVIDIA](https://huggingface.co/nvidia/mit-b0/tre
 
 Sàng lọc SHA-256, RGB64, dHash/pHash chỉ hỗ trợ kiểm tra ảnh. Quyết định confirmed/unsure được bảo vệ theo nhóm; các cặp ClinicDB-only chưa rà hết vẫn được công bố vì toàn bộ nằm ở external. Kiểm tra mức ảnh không chứng minh độc lập theo bệnh nhân. Test và ClinicDB không dùng chọn checkpoint, loss, ngưỡng hoặc siêu tham số. Một lượt seed chưa đủ để ước lượng độ ổn định qua nhiều lần chạy.
 
+SAM là **zero-shot với oracle prompt** từ mask gốc: S1 chọn điểm có khoảng cách Euclid đến nền lớn nhất (ngoài ảnh là nền, hòa chọn hàng/cột đầu tiên); S2 dùng box sát toàn bộ foreground. Tọa độ theo tâm pixel ảnh gốc, bắt đầu từ 0; XYXY inclusive, không nới box. Chọn mask có điểm chất lượng SAM dự đoán cao nhất, hòa chọn ứng viên đầu tiên; không dùng IoU thật để chọn mask hoặc chỉnh prompt.
+
+`SamPredictor` nhận RGB uint8 gốc, resize cạnh dài về 1024 và padding phải/dưới theo SAM chính thức, sau đó trả logits ở kích thước gốc. Không dùng preprocessing 256 × 256 của CNN. Trọng số và precision float32 cố định; mask nhị phân tại logit > 0 theo SAM gốc. GT rỗng được ghi không áp dụng, không gán điểm hoàn hảo hoặc âm thầm loại khỏi mẫu số. Bảng S1/S2 tách khỏi bảng xếp hạng mô hình học có giám sát.
+
+Trọng số SAM lưu ở `checkpoints/sam/sam_vit_b_01ec64.pth`, tải từ URL Meta trong `configs/sam.yaml`, kiểm tra SHA-256 `ec2df62732614e57411cdcf32a23ffdf28910380d03139ee0f4fcbe91eb8c912`. Không cần sao chép các checkpoint M1/M2/M3 để chạy bước 8.
+
+| Tệp trong `results/SAM/<run_id>/` | Nội dung |
+| --- | --- |
+| `config.json`, `metadata.json` | Protocol, nguồn/revision/checksum, môi trường, split, trạng thái, thời gian và bộ nhớ |
+| `prompts.csv` | Tọa độ điểm/box và trạng thái áp dụng cho từng ảnh |
+| `per_image_metrics.csv`, `summary.json` | Metric từng ảnh, ứng viên đã chọn, điểm chất lượng và số ca đánh giá/bỏ qua |
+| `masks/S1/`, `masks/S2/` | PNG nhị phân ở độ phân giải gốc, dùng để xem lại kết quả |
+| `<split>_summary.csv`, `<split>_report.md` | Bảng và nhận xét tính trực tiếp từ số liệu đã lưu |
+| `<split>_paired_differences.csv` | Chênh lệch Dice S2 − S1 trên cùng ảnh |
+| `<split>_metrics.png`, `<split>_predictions.png` | Phân phối metric, đối chiếu điểm chất lượng/IoU và overlay ca tốt/xấu/bất đồng |
+
+Checkpoint train vẫn nằm trong `results/<mã thí nghiệm>/<run_id>/best.pt` và `last.pt`; thư mục `checkpoints/` trống trước bước SAM không có nghĩa là các lượt train không lưu trọng số. Khi chia sẻ một run SAM, giữ cả CSV, metadata và các mask dự đoán để thành viên khác tái tạo bảng/hình mà không suy luận lại.
+
 ## 6. Kiểm thử và làm việc nhóm
 
 ```powershell
@@ -217,6 +265,8 @@ python -m unittest discover -s tests -v
 ```
 
 Mọi thành viên dùng đường dẫn tương đối, cùng requirements, danh sách split và quyết định rà được theo dõi bằng Git. Không phụ thuộc tên môi trường hoặc ổ đĩa của tác giả. Import module không thực hiện tải, train hoặc ghi kết quả. Khi chia sẻ kết quả đầy đủ, cung cấp thư mục run qua nơi lưu trữ phù hợp; không đưa trọng số lớn vào Git.
+
+Kiểm thử SAM không tải checkpoint: dùng dữ liệu tổng hợp để kiểm tra prompt, lựa chọn ứng viên, metric, mask gốc và đọc lại kết quả. Kiểm tra tích hợp SDK chính thức dùng mạng nhỏ với trọng số ngẫu nhiên; được bỏ qua nếu chưa cài SDK. Cài `requirements-sam.txt` để chạy đầy đủ các kiểm tra SAM.
 
 ## 7. Log và sản phẩm cần nộp
 
@@ -230,4 +280,4 @@ python -m tensorboard.main --logdir logs/tensorboard
 
 Event lưu dưới `logs/tensorboard/<model>/<run_id>/`. Đây là phát lại số liệu từ `history.csv`, timestamp phản ánh lúc xuất; không phải bằng chứng đã log trực tuyến trước đó. Xuất lại cùng đầu vào được bỏ qua; khi nguồn thay đổi, cần chọn thư mục xuất mới bằng `--output-dir`. Chia sẻ thư mục event hoặc quyền truy cập phù hợp cho giảng viên; chỉ mở viewer local chưa đáp ứng yêu cầu chia sẻ.
 
-Phần kỹ thuật bước 1–7 đã có kết quả validation M1/M2/M3/A1/L1/L2/L3 trên cùng split, seed 42. Cả bảy lượt đã có event TensorBoard cục bộ; việc chia sẻ log với giảng viên vẫn cần xác nhận. Nhóm xác nhận chưa nộp proposal/milestone; các mục này không được coi là hoàn tất chỉ vì notebook đã chạy. Cần hoàn thiện các mốc theo template ACL và yêu cầu của giảng viên. SAM, lặp seed theo ngân sách, test/external, báo cáo cuối, slide và công bố công cụ hỗ trợ thuộc công việc tiếp theo.
+Phần kỹ thuật bước 1–7 đã có kết quả validation M1/M2/M3/A1/L1/L2/L3 trên cùng split, seed 42. Cả bảy lượt đã có event TensorBoard cục bộ; việc chia sẻ log với giảng viên vẫn cần xác nhận. Nhóm xác nhận chưa nộp proposal/milestone; các mục này không được coi là hoàn tất chỉ vì notebook đã chạy. Cần hoàn thiện các mốc theo template ACL và yêu cầu của giảng viên. Bước 8 đã hoàn tất đánh giá SAM S1/S2 trên validation, lưu đủ prompt, metric và 300 mask dự đoán. Lặp seed cho mô hình train theo ngân sách, test/external, báo cáo cuối, slide và công bố công cụ hỗ trợ thuộc công việc tiếp theo.
