@@ -1,0 +1,20 @@
+# Step 9: fixed protocol; no model selection using test/external scores.
+seeds: [42, 43, 44]
+repeat_models: [M1, M2, M3]
+single_seed: 42
+splits: [test, external]
+device: auto
+batch_size: 8
+num_workers: 0
+precision: float32
+example_seed: 42
+experiments:
+  M1: configs/unet.yaml
+  M2: configs/pretrained_unet.yaml
+  M3: configs/segformer.yaml
+  A1: configs/pretrained_unet_random.yaml
+  L1: configs/loss_dice.yaml
+  L2: configs/loss_focal.yaml
+  L3: configs/loss_tversky.yaml
+sam_config: configs/sam.yaml
+lock_file: configs/evaluation_lock.json

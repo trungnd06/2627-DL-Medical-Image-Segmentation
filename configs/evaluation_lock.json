@@ -1,0 +1,679 @@
+{
+  "version": 1,
+  "plan": {
+    "seeds": [
+      42,
+      43,
+      44
+    ],
+    "repeat_models": [
+      "M1",
+      "M2",
+      "M3"
+    ],
+    "single_seed": 42,
+    "splits": [
+      "test",
+      "external"
+    ],
+    "device": "auto",
+    "batch_size": 8,
+    "num_workers": 0,
+    "precision": "float32",
+    "example_seed": 42,
+    "experiments": {
+      "M1": "configs/unet.yaml",
+      "M2": "configs/pretrained_unet.yaml",
+      "M3": "configs/segformer.yaml",
+      "A1": "configs/pretrained_unet_random.yaml",
+      "L1": "configs/loss_dice.yaml",
+      "L2": "configs/loss_focal.yaml",
+      "L3": "configs/loss_tversky.yaml"
+    },
+    "sam_config": "configs/sam.yaml",
+    "lock_file": "configs/evaluation_lock.json"
+  },
+  "configs": {
+    "M1": {
+      "experiment": "M1_unet_bce_dice",
+      "seed": 42,
+      "data": {
+        "image_size": [
+          256,
+          256
+        ],
+        "resize_mode": "letterbox",
+        "image_pad_value": 0,
+        "mask_threshold": 127,
+        "mean": [
+          0.485,
+          0.456,
+          0.406
+        ],
+        "std": [
+          0.229,
+          0.224,
+          0.225
+        ],
+        "augmentation": {
+          "horizontal_flip": 0.5,
+          "vertical_flip": 0.5,
+          "rotate90": true
+        },
+        "split_dir": "splits"
+      },
+      "loader": {
+        "batch_size": 8,
+        "num_workers": 0,
+        "pin_memory": false
+      },
+      "model": {
+        "name": "unet",
+        "channels": [
+          32,
+          64,
+          128,
+          256,
+          512
+        ],
+        "output_channels": 1
+      },
+      "training": {
+        "device": "auto",
+        "amp": true,
+        "optimizer": "Adam",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.0,
+        "max_epochs": 200,
+        "loss": "bce_dice",
+        "bce_weight": 1.0,
+        "dice_weight": 1.0,
+        "ignore_padding": true,
+        "scheduler": {
+          "name": "ReduceLROnPlateau",
+          "monitor": "val_dice",
+          "mode": "max",
+          "factor": 0.5,
+          "patience": 5,
+          "min_lr": 1e-06
+        },
+        "early_stopping_patience": 20,
+        "checkpoint_metric": "val_dice"
+      },
+      "evaluation": {
+        "threshold": 0.5,
+        "original_resolution": true
+      }
+    },
+    "M2": {
+      "experiment": "M2_resnet34_imagenet_bce_dice",
+      "seed": 42,
+      "data": {
+        "image_size": [
+          256,
+          256
+        ],
+        "resize_mode": "letterbox",
+        "image_pad_value": 0,
+        "mask_threshold": 127,
+        "mean": [
+          0.485,
+          0.456,
+          0.406
+        ],
+        "std": [
+          0.229,
+          0.224,
+          0.225
+        ],
+        "augmentation": {
+          "horizontal_flip": 0.5,
+          "vertical_flip": 0.5,
+          "rotate90": true
+        },
+        "split_dir": "splits"
+      },
+      "loader": {
+        "batch_size": 8,
+        "num_workers": 0,
+        "pin_memory": false
+      },
+      "model": {
+        "name": "pretrained_unet",
+        "encoder_weights": "imagenet",
+        "decoder_channels": [
+          256,
+          128,
+          64,
+          32,
+          16
+        ],
+        "output_channels": 1
+      },
+      "training": {
+        "device": "auto",
+        "amp": true,
+        "optimizer": "Adam",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.0,
+        "max_epochs": 200,
+        "loss": "bce_dice",
+        "bce_weight": 1.0,
+        "dice_weight": 1.0,
+        "ignore_padding": true,
+        "scheduler": {
+          "name": "ReduceLROnPlateau",
+          "monitor": "val_dice",
+          "mode": "max",
+          "factor": 0.5,
+          "patience": 5,
+          "min_lr": 1e-06
+        },
+        "early_stopping_patience": 20,
+        "checkpoint_metric": "val_dice"
+      },
+      "evaluation": {
+        "threshold": 0.5,
+        "original_resolution": true
+      }
+    },
+    "M3": {
+      "experiment": "M3_segformer_b0_imagenet_bce_dice",
+      "seed": 42,
+      "data": {
+        "image_size": [
+          256,
+          256
+        ],
+        "resize_mode": "letterbox",
+        "image_pad_value": 0,
+        "mask_threshold": 127,
+        "mean": [
+          0.485,
+          0.456,
+          0.406
+        ],
+        "std": [
+          0.229,
+          0.224,
+          0.225
+        ],
+        "augmentation": {
+          "horizontal_flip": 0.5,
+          "vertical_flip": 0.5,
+          "rotate90": true
+        },
+        "split_dir": "splits"
+      },
+      "loader": {
+        "batch_size": 8,
+        "num_workers": 0,
+        "pin_memory": false
+      },
+      "model": {
+        "name": "segformer",
+        "encoder_weights": "imagenet",
+        "encoder_name": "nvidia/mit-b0",
+        "encoder_revision": "80983a413c30d36a39c20203974ae7807835e2b4",
+        "encoder_sha256": "4af8348c2a802bf76115d34797ff5ce1d9f110bb8593c22d9b66d8bd7fa227fc",
+        "decoder_hidden_size": 256,
+        "output_channels": 1,
+        "local_files_only": false
+      },
+      "training": {
+        "device": "auto",
+        "amp": true,
+        "optimizer": "Adam",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.0,
+        "max_epochs": 200,
+        "loss": "bce_dice",
+        "bce_weight": 1.0,
+        "dice_weight": 1.0,
+        "ignore_padding": true,
+        "scheduler": {
+          "name": "ReduceLROnPlateau",
+          "monitor": "val_dice",
+          "mode": "max",
+          "factor": 0.5,
+          "patience": 5,
+          "min_lr": 1e-06
+        },
+        "early_stopping_patience": 20,
+        "checkpoint_metric": "val_dice"
+      },
+      "evaluation": {
+        "threshold": 0.5,
+        "original_resolution": true
+      }
+    },
+    "A1": {
+      "experiment": "A1_resnet34_random_bce_dice",
+      "seed": 42,
+      "data": {
+        "image_size": [
+          256,
+          256
+        ],
+        "resize_mode": "letterbox",
+        "image_pad_value": 0,
+        "mask_threshold": 127,
+        "mean": [
+          0.485,
+          0.456,
+          0.406
+        ],
+        "std": [
+          0.229,
+          0.224,
+          0.225
+        ],
+        "augmentation": {
+          "horizontal_flip": 0.5,
+          "vertical_flip": 0.5,
+          "rotate90": true
+        },
+        "split_dir": "splits"
+      },
+      "loader": {
+        "batch_size": 8,
+        "num_workers": 0,
+        "pin_memory": false
+      },
+      "model": {
+        "name": "pretrained_unet",
+        "encoder_weights": null,
+        "decoder_channels": [
+          256,
+          128,
+          64,
+          32,
+          16
+        ],
+        "output_channels": 1
+      },
+      "training": {
+        "device": "auto",
+        "amp": true,
+        "optimizer": "Adam",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.0,
+        "max_epochs": 200,
+        "loss": "bce_dice",
+        "bce_weight": 1.0,
+        "dice_weight": 1.0,
+        "ignore_padding": true,
+        "scheduler": {
+          "name": "ReduceLROnPlateau",
+          "monitor": "val_dice",
+          "mode": "max",
+          "factor": 0.5,
+          "patience": 5,
+          "min_lr": 1e-06
+        },
+        "early_stopping_patience": 20,
+        "checkpoint_metric": "val_dice"
+      },
+      "evaluation": {
+        "threshold": 0.5,
+        "original_resolution": true
+      }
+    },
+    "L1": {
+      "experiment": "L1_resnet34_imagenet_dice",
+      "seed": 42,
+      "data": {
+        "image_size": [
+          256,
+          256
+        ],
+        "resize_mode": "letterbox",
+        "image_pad_value": 0,
+        "mask_threshold": 127,
+        "mean": [
+          0.485,
+          0.456,
+          0.406
+        ],
+        "std": [
+          0.229,
+          0.224,
+          0.225
+        ],
+        "augmentation": {
+          "horizontal_flip": 0.5,
+          "vertical_flip": 0.5,
+          "rotate90": true
+        },
+        "split_dir": "splits"
+      },
+      "loader": {
+        "batch_size": 8,
+        "num_workers": 0,
+        "pin_memory": false
+      },
+      "model": {
+        "name": "pretrained_unet",
+        "encoder_weights": "imagenet",
+        "decoder_channels": [
+          256,
+          128,
+          64,
+          32,
+          16
+        ],
+        "output_channels": 1
+      },
+      "training": {
+        "device": "auto",
+        "amp": true,
+        "optimizer": "Adam",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.0,
+        "max_epochs": 200,
+        "loss": "dice",
+        "ignore_padding": true,
+        "scheduler": {
+          "name": "ReduceLROnPlateau",
+          "monitor": "val_dice",
+          "mode": "max",
+          "factor": 0.5,
+          "patience": 5,
+          "min_lr": 1e-06
+        },
+        "early_stopping_patience": 20,
+        "checkpoint_metric": "val_dice",
+        "loss_params": {
+          "smooth": 1e-06
+        }
+      },
+      "evaluation": {
+        "threshold": 0.5,
+        "original_resolution": true
+      }
+    },
+    "L2": {
+      "experiment": "L2_resnet34_imagenet_focal",
+      "seed": 42,
+      "data": {
+        "image_size": [
+          256,
+          256
+        ],
+        "resize_mode": "letterbox",
+        "image_pad_value": 0,
+        "mask_threshold": 127,
+        "mean": [
+          0.485,
+          0.456,
+          0.406
+        ],
+        "std": [
+          0.229,
+          0.224,
+          0.225
+        ],
+        "augmentation": {
+          "horizontal_flip": 0.5,
+          "vertical_flip": 0.5,
+          "rotate90": true
+        },
+        "split_dir": "splits"
+      },
+      "loader": {
+        "batch_size": 8,
+        "num_workers": 0,
+        "pin_memory": false
+      },
+      "model": {
+        "name": "pretrained_unet",
+        "encoder_weights": "imagenet",
+        "decoder_channels": [
+          256,
+          128,
+          64,
+          32,
+          16
+        ],
+        "output_channels": 1
+      },
+      "training": {
+        "device": "auto",
+        "amp": true,
+        "optimizer": "Adam",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.0,
+        "max_epochs": 200,
+        "loss": "focal",
+        "ignore_padding": true,
+        "scheduler": {
+          "name": "ReduceLROnPlateau",
+          "monitor": "val_dice",
+          "mode": "max",
+          "factor": 0.5,
+          "patience": 5,
+          "min_lr": 1e-06
+        },
+        "early_stopping_patience": 20,
+        "checkpoint_metric": "val_dice",
+        "loss_params": {
+          "alpha": 0.25,
+          "gamma": 2.0
+        }
+      },
+      "evaluation": {
+        "threshold": 0.5,
+        "original_resolution": true
+      }
+    },
+    "L3": {
+      "experiment": "L3_resnet34_imagenet_tversky",
+      "seed": 42,
+      "data": {
+        "image_size": [
+          256,
+          256
+        ],
+        "resize_mode": "letterbox",
+        "image_pad_value": 0,
+        "mask_threshold": 127,
+        "mean": [
+          0.485,
+          0.456,
+          0.406
+        ],
+        "std": [
+          0.229,
+          0.224,
+          0.225
+        ],
+        "augmentation": {
+          "horizontal_flip": 0.5,
+          "vertical_flip": 0.5,
+          "rotate90": true
+        },
+        "split_dir": "splits"
+      },
+      "loader": {
+        "batch_size": 8,
+        "num_workers": 0,
+        "pin_memory": false
+      },
+      "model": {
+        "name": "pretrained_unet",
+        "encoder_weights": "imagenet",
+        "decoder_channels": [
+          256,
+          128,
+          64,
+          32,
+          16
+        ],
+        "output_channels": 1
+      },
+      "training": {
+        "device": "auto",
+        "amp": true,
+        "optimizer": "Adam",
+        "learning_rate": 0.0001,
+        "weight_decay": 0.0,
+        "max_epochs": 200,
+        "loss": "tversky",
+        "ignore_padding": true,
+        "scheduler": {
+          "name": "ReduceLROnPlateau",
+          "monitor": "val_dice",
+          "mode": "max",
+          "factor": 0.5,
+          "patience": 5,
+          "min_lr": 1e-06
+        },
+        "early_stopping_patience": 20,
+        "checkpoint_metric": "val_dice",
+        "loss_params": {
+          "alpha": 0.3,
+          "beta": 0.7,
+          "smooth": 1e-06
+        }
+      },
+      "evaluation": {
+        "threshold": 0.5,
+        "original_resolution": true
+      }
+    }
+  },
+  "data": {
+    "splits": {
+      "kvasir_train.txt": "b45026d765daebcfd845a35d2abd39fd3c0a85cc7902e99306ce8d6f243db3ce",
+      "kvasir_val.txt": "2bbcc3ac6187866613be56c134cd321516cc79d4821c79dc3cd7608091a9fd13",
+      "kvasir_test.txt": "4498321db7e40483289d7b9d6194ad1e425a1fe5ccbd889bfd7263a986a90d2c",
+      "clinicdb_external.txt": "4c3434e908e6fb5972d6c3e86fc1da99ba032225045506764807847480c0df99"
+    },
+    "source_content": "75133e8acfaceb047b88d3e85075c3b039b2d828f7742e3e78f35008ea56771c",
+    "review": "7ff219ff848f0316eff104717b1114ea5d5da6964332ef7517a505e99d7bb23f"
+  },
+  "size_thresholds": [
+    0.0765866189188873,
+    0.164171694575699
+  ],
+  "sam_protocol": {
+    "model": {
+      "type": "vit_b",
+      "source_revision": "dca509fe793f601edb92606367a655c15ac00fdf",
+      "checkpoint_url": "https://dl.fbaipublicfiles.com/segment_anything/sam_vit_b_01ec64.pth",
+      "checkpoint_sha256": "ec2df62732614e57411cdcf32a23ffdf28910380d03139ee0f4fcbe91eb8c912"
+    },
+    "data": {
+      "mask_threshold": 127
+    },
+    "evaluation": {
+      "multimask_output": true,
+      "mask_logit_threshold": 0.0,
+      "precision": "float32",
+      "save_masks": true
+    },
+    "prompts": {
+      "point": "edt_max_row_major_outside_background",
+      "box": "tight_xyxy_inclusive_pixel_centers",
+      "empty_target": "not_applicable"
+    },
+    "selection": "predicted_quality_argmax_first_tie",
+    "oracle_prompts": true,
+    "coordinate_system": "original_image_zero_based_pixel_centers",
+    "aggregation": "per_image_macro_mean_on_nonempty_GT",
+    "mask_threshold_operator": ">",
+    "protocol_version": 1
+  },
+  "initial_runs": {
+    "M1/42": {
+      "path": "results/M1/20261127T132547Z_full_seed42_b22d2d",
+      "sha256": {
+        "best.pt": "977111f08a52d51ea2fbee2f27cf99b225df634f0f4c3beb33571f0ef1e5cffe",
+        "config.yaml": "7e394d43b954e2fff3723c96720f0b0c3808a41df50334541c3a575021d21cc3",
+        "metadata.json": "ca134c9e5449ed64327f5a8d6ce71d5357710edf121c66f2c799665f87c36218",
+        "history.csv": "4a18d7fa34e71b9c563aa8c3155f2be74c080c11459f7f05fab98a044dd09f23",
+        "best_val_metrics.csv": "47c98229d4f8a5cbb4b44928272867f01de8aa66d22c58650293082d988ccdef"
+      }
+    },
+    "M2/42": {
+      "path": "results/M2/20261128T131135Z_full_seed42_f4a493",
+      "sha256": {
+        "best.pt": "71350de99894868758555a62d9c234e8f1e1b76f79e8a9a91eecfc62c58ab6c2",
+        "config.yaml": "ca0912ac3e5edf16e4aa41d8d8bfe161f6c1ed17c2e0f48c210e47dd9991a42f",
+        "metadata.json": "df5cc4718c94e10d58275f6f0c54572d1b192989fa672b8ea4909b46ffa9ebd3",
+        "history.csv": "fbf1280a2ad9835e69a00b15c4bf11767bc6a0d825b07af5307d9f5f2961cb00",
+        "best_val_metrics.csv": "c3c644d0b25137d1c9b2397f29ceaa400dcfb926116755277a92989b61ac0fd7"
+      }
+    },
+    "M3/42": {
+      "path": "results/M3/20261129T002302Z_full_seed42_68e5c4",
+      "sha256": {
+        "best.pt": "1e2d2344fff0c766c9e0cabaf8ebb913c517ee4f6a9ef9fcde4635b08aa52a05",
+        "config.yaml": "017f50c31be343bbd382ad1b53a68424db01cd83918c3ac89486704a142c0082",
+        "metadata.json": "3ee4ee9c903599c176f49676237318368765839b584de980212bcb06f134e214",
+        "history.csv": "3a4e51b26028849450aff4b8b2476a42e4364bd85ec31cf7897abdc627c7feb0",
+        "best_val_metrics.csv": "c29c74bdb387a55b2a744853139bd890c28ed24b395d66108d72e059cabc3fe9"
+      }
+    },
+    "A1/42": {
+      "path": "results/A1/20261128T133302Z_full_seed42_5d62dd",
+      "sha256": {
+        "best.pt": "41a995578019da9d813d2b54cb72034bab006c98ddf5c60fe70bcebc04d476bc",
+        "config.yaml": "48984de2af7296b6e828860c63c3cb372eeb573c7d42014a87fd12bb44310875",
+        "metadata.json": "17c90b77c21e620636ea634050de3cbecd3dbc0e55efa782efe1ede37881b6ee",
+        "history.csv": "f0787de2570b1794d9721f4d00d28397996a32dabbd7c008f6a519e427d90771",
+        "best_val_metrics.csv": "b4bd96e4c4dc1139b838d62045552d3b5ee0432fdf24d0e1eca2dab70cdad266"
+      }
+    },
+    "L1/42": {
+      "path": "results/L1/20261130T103755Z_full_seed42_2d85f6",
+      "sha256": {
+        "best.pt": "3e8b6623c98d8dc313be34cae6f97c9bdf45e52b6fa54707d43510ee942b194c",
+        "config.yaml": "38ff2c0120e619156a8713488519b09a472a2d68f543890284d854dd4646be8f",
+        "metadata.json": "292f47e09ecdb8a812a09f8c52a119ebd58d32899a9d2b46ed6974c1a9125040",
+        "history.csv": "fd7e2447ac55b2a31473ae7f5d2b1bfff90bd22913dc4eceb023191e3dcbd2a9",
+        "best_val_metrics.csv": "4bf8ba0735c53e1e744909659d83395e50b14a97b60ae1ef13de4b556cf07e3d"
+      }
+    },
+    "L2/42": {
+      "path": "results/L2/20261130T110707Z_full_seed42_91ea83",
+      "sha256": {
+        "best.pt": "fd8a1ac540d84c1f459f18b81efefc865514f2f2a57cbf4e448e86b2752a402b",
+        "config.yaml": "16d0f01ba2284fa8575f0167033a11eca7ae20dfbda0d745f8b7edd2860528ab",
+        "metadata.json": "aa527bac2fe61415dfca952ed9f0f38335dffed669cfc5f380c89154f78cd3a3",
+        "history.csv": "ff7eb069e878991b073e553806c3f373008b6ce9b18ffc600cd9c6da6c7e6698",
+        "best_val_metrics.csv": "a60ddec3b9cbcc2ea376643c82fc7e2fcfe57adac721543feb4d4dc5c22843a1"
+      }
+    },
+    "L3/42": {
+      "path": "results/L3/20261130T114200Z_full_seed42_c832f6",
+      "sha256": {
+        "best.pt": "f1f701b06c9719395433714104fe632628c786394ce5293fada47272c9692de1",
+        "config.yaml": "5497ad9b271e071a620d2d8a179d614c9d4d4608da8e0c3f8bff7fbed9f140ad",
+        "metadata.json": "3f24648edb6f51cce422f16915a2a419b3a866e2377baaeb331094d319a36555",
+        "history.csv": "23dd0bffbc2a5b5c5ad5c8f3dc8d924531839ebb78d74af959850588ef20ed6f",
+        "best_val_metrics.csv": "fcbdd1b01bcffb5bd7b3a54188dba1cd3d456f308bc5533523697b34dd2c4187"
+      }
+    }
+  },
+  "inference_code": {
+    "src/metrics.py": "8c25416d83768bd7861ffaa4e7c8e73445eb1bbb8754f192e350ebba11a57980",
+    "src/datasets/transforms.py": "3b48f6ffbfc6e2a2709ab85b5ef623ac62be7f16b58d84012536b05e85c4b179",
+    "src/datasets/dataset.py": "1d5edba0b46c2400cf8822c2f77487d7403756cb700bec76c5b563cc50d5ff9a",
+    "src/models/unet.py": "644262e46ef99992ce5c5615f54f0eadedc3075f31c93ede6553d7d25e6cc259",
+    "src/models/pretrained_unet.py": "d4c6b50f479df60cfd49307f0258267366206653b0b6913ce7e9b4158b5d282f",
+    "src/models/segformer.py": "606677b5837f80391218c84eae8b494d7ca156cbc0302323ada128038b23cdb7",
+    "src/models/sam.py": "e5c55544ce50f9172be74384b64e9603cc2b0f5ae91f629e319c5f749f9f92e6",
+    "src/models/__init__.py": "c0e49934547170ef5fc9bd87363507b544e884c02c737efd2c1337fcfb0b8cc4",
+    "src/sam_prompts.py": "98970c7f2b7b7d3cca0f4175f65ae82fd51083fffd5070c6383309ff6c2a1860",
+    "src/sam_evaluation.py": "961964e44301d2006518c06199553040665189b44367fda60058dc2e2d4f4647",
+    "src/final_evaluation.py": "b782ab20b5ab291e284fb002649d4e959815ba6d00861f7d4c035877a14551b5",
+    "src/evaluation_protocol.py": "38b9286d3d558ef6f2f6b88967866a49dd1b00a5305a6018c3b5e65a329f5048",
+    "src/training.py": "af875bb6685d252f37da936351a6b9a60c6372b08d703705b17af17177f2bbb2",
+    "src/engine.py": "99fc4b60f0a37db4638c79561830e87cd6ef778b1d90f2ab71cf3fcfe80eb8ff",
+    "src/losses.py": "c0ba4665c4e8635b5813ef2f7791376d4769187cc1d6fb6c3c1402d612594dae",
+    "src/utils.py": "63071c8e8889f1eda18f5177cfc6501f6a5e66a8b61bb9f019f62d2dc8dfd52c"
+  },
+  "locked_at_utc": "2026-12-01T05:09:49.762762+00:00",
+  "lock_id": "42d4e631582c42b378bf5fbf37fc01200bf23358fb871f0013ef6898f52809ba"
+}
