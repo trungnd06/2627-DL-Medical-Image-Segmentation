@@ -1,6 +1,7 @@
 # Môi trường chuẩn bị dữ liệu và chạy notebook (Python >= 3.10).
 # Bổ sung thư viện huấn luyện khi triển khai các mô hình.
-Pillow>=10.4,<13
+# Match the frozen hash/preprocessing audit; inherited by training and SAM.
+Pillow==12.0.0
 tqdm>=4.66,<5
 huggingface_hub==1.3.0
 jupyterlab>=4.2,<5

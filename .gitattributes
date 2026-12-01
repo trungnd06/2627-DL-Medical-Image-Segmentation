@@ -1,0 +1,17 @@
+# Make checkout bytes independent of core.autocrlf and the operating system.
+* text=auto eol=lf
+
+# Preserve the byte format used by frozen audit/checkpoint provenance.
+*.csv text eol=crlf
+/src/training.py text eol=crlf
+/configs/evaluation_lock.json text eol=crlf
+/splits/data_audit.json text eol=crlf
+/splits/review_history/*.json text eol=crlf
+
+# Binary assets must never undergo line-ending conversion.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.pdf binary
+*.pt binary
+*.pth binary
