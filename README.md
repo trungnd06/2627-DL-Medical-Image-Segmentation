@@ -70,6 +70,7 @@ Medical-Image-Segmentation/
 │   ├── evaluation_protocol.py       # Khóa protocol, chọn run và train seed còn thiếu
 │   ├── final_evaluation.py          # Suy luận test/external, lưu mask và dùng lại kết quả
 │   ├── final_reporting.py           # Bảng nhiều seed, nhóm kích thước và hình phân tích
+│   ├── inference.py                 # Ảnh mới → mask/overlay gốc, không cần nhãn
 │   ├── notebook_support.py          # Hiển thị kết quả, hình và bảng dùng chung
 │   ├── experiment_logging.py        # Xuất CSV đã lưu thành TensorBoard
 │   └── utils.py                     # Cấu hình và seed
@@ -79,9 +80,11 @@ Medical-Image-Segmentation/
 │   ├── train.py                     # Train M1/M2/M3/A1
 │   ├── export_tensorboard.py        # Tạo log TensorBoard, không train lại
 │   ├── package_artifacts.py         # Đóng gói và kiểm tra bộ kết quả chia sẻ
+│   ├── build_report_assets.py       # Tạo bảng/hình báo cáo từ kết quả đã khóa
+│   ├── build_report.py              # Biên dịch PDF ACL, kiểm tra giới hạn 8 trang
 │   ├── evaluate.py                  # Bước 9: lock, lặp seed, đánh giá và tái tạo báo cáo
 │   ├── evaluate_sam.py              # Đánh giá SAM hoặc đọc run đã lưu từ terminal
-│   └── predict.py                   # [khung] Dự đoán ảnh mới
+│   └── predict.py                   # Demo ảnh mới bằng checkpoint đã train
 ├── splits/                           # Đầu vào nhỏ cần theo dõi bằng Git
 │   ├── kvasir_train.txt             # 700 ID train
 │   ├── kvasir_val.txt               # 150 ID validation
@@ -98,7 +101,14 @@ Medical-Image-Segmentation/
 ├── results/                          # Run, checkpoint, CSV và hình tự sinh
 ├── logs/                             # Kiểm tra, cache và sản phẩm cục bộ
 ├── checkpoints/                      # Trọng số SAM tải sẵn; trọng số train nằm trong run
-└── report/                           # Tài liệu báo cáo của nhóm
+└── report/                           # Báo cáo nhóm 12, học phần AIT3001 4
+    ├── main.tex                     # Nội dung báo cáo tiếng Việt theo ACL
+    ├── references.bib               # Tài liệu tham khảo BibTeX
+    ├── acl.sty, acl_natbib.bst       # Style và trích dẫn ACL chính thức
+    ├── template-source.json         # Revision và checksum template gốc
+    ├── template-README.md           # Hướng dẫn gốc từ kho ACL
+    ├── assets/                      # Bảng/hình nhỏ dùng để biên dịch độc lập
+    └── Nhom12_DeTai02.pdf            # Bản PDF báo cáo cuối
 ```
 
 Dữ liệu, môi trường Python, log và trọng số lớn không được đưa lên Git. Notebook có thể giữ output minh họa. Tên nguồn, revision và checksum được quản lý trong module tải và manifest; không cần tạo thư mục ảnh processed vì transforms chạy khi Dataset đọc mẫu.
@@ -346,7 +356,7 @@ Tải các Assets vào `logs/releases/42d4e631582c/`. Khi nhận đủ bộ, ki�
 ```powershell
 $releaseDir = "logs/releases/42d4e631582c"
 python -m scripts.package_artifacts --verify $releaseDir
-Get-ChildItem "$releaseDir/*.zip" | ForEach-Object {
+Get-ChildItem "$releaseDir/*.zip" | Where-Object { $_.Name -ne 'source-snapshot.zip' } | ForEach-Object {
     Expand-Archive -LiteralPath $_.FullName -DestinationPath . -Force
 }
 
@@ -358,7 +368,7 @@ python -m scripts.evaluate report
 python -m tensorboard.main --logdir logs/tensorboard
 ```
 
-Nếu bản clone chưa có `scripts/package_artifacts.py`, giải nén `source-snapshot.zip` vào gốc repo trước khi chạy lệnh kiểm tra. Lệnh kiểm tra đối chiếu SHA-256 cả gói và từng tệp bên trong, đồng thời kiểm tra đường dẫn ZIP. Giải nén snapshot ghi đè file trùng tên; dùng bản clone sạch khi khôi phục bộ thực nghiệm.
+Lệnh trên khôi phục weights/kết quả/log vào bản clone hiện tại và giữ nguyên mã nguồn, báo cáo mới. `source-snapshot.zip` là mã nguồn tại thời điểm phát hành kết quả bước 9, trước khi viết báo cáo bước 10; chỉ giải nén vào một thư mục làm việc riêng khi cần tái tạo đúng phiên bản đó. Nếu bản clone cũ chưa có `scripts/package_artifacts.py`, có thể dùng script từ snapshot trong thư mục riêng để kiểm tra. Lệnh kiểm tra đối chiếu SHA-256 cả gói và từng tệp bên trong, đồng thời kiểm tra đường dẫn ZIP.
 
 Theo PDF đề bài, log huấn luyện cần được chia sẻ với giảng viên bằng TensorBoard hoặc W&B. Có thể xuất các lượt đã hoàn tất từ CSV, không cần train lại:
 
@@ -372,4 +382,38 @@ Event lưu dưới `logs/tensorboard/<model>/<run_id>/`. `--final-plan` lấy đ
 
 Tạo bộ chia sẻ mới từ các kết quả cục bộ bằng `python -m scripts.package_artifacts`. Lệnh xác minh protocol, checkpoint, kết quả và event trước khi đóng gói vào `logs/releases/<lock_id ngắn>/`; không train hoặc tải lên mạng. Không ghi đè gói đã tồn tại; dùng `--output-dir logs/releases-new` cho lần đóng gói tiếp theo.
 
-Phần thực nghiệm bước 1–9 đã có kết quả validation, đánh giá cuối test/ClinicDB và lặp seed theo ngân sách đã khóa. Đủ 13 lượt có event TensorBoard được chia sẻ cùng checkpoint và kết quả qua Release ở trên. Link công khai cung cấp quyền tải; việc giảng viên đã nhận hoặc mở link vẫn cần nhóm xác nhận. Proposal và milestone không cần nộp theo cập nhật của nhóm. Báo cáo theo template ACL, slide và công bố công cụ hỗ trợ tiếp tục ở bước 10.
+Phần thực nghiệm bước 1–9 đã có kết quả validation, đánh giá cuối test/ClinicDB và lặp seed theo ngân sách đã khóa. Đủ 13 lượt có event TensorBoard được chia sẻ cùng checkpoint và kết quả qua Release ở trên. Link công khai cung cấp quyền tải; việc giảng viên đã nhận hoặc mở link vẫn cần nhóm xác nhận. Proposal và milestone không cần nộp theo cập nhật của nhóm. Báo cáo ACL nằm ở mục 8; slide, demo và chuẩn bị vấn đáp là các sản phẩm tiếp theo.
+
+## 8. Báo cáo nhóm 12
+
+Đọc [Nhom12_DeTai02.pdf](report/Nhom12_DeTai02.pdf). Báo cáo tiếng Việt theo template ACL chính thức ở chế độ final, A4, hai cột; phần nội dung chính 7 trang, abstract 206 từ tính theo khoảng trắng. Limitations, đóng góp, công cụ hỗ trợ, tài liệu tham khảo và phụ lục nằm ngoài phần chính. Thông tin học phần **AIT3001 4**, giảng viên và MSSV được ghi trên trang đầu.
+
+Mã nguồn là `report/main.tex`, thư mục `report/assets/` và `report/references.bib`. Các bảng, sơ đồ và ví dụ đầu ra nhỏ được giữ cùng báo cáo để người nhận có thể biên dịch khi chưa tải dữ liệu/checkpoint. Không sửa `acl.sty` hoặc `acl_natbib.bst`; nguồn, revision và checksum nằm trong `report/template-source.json`.
+
+Cách biên dịch:
+
+- **Overleaf:** tải thư mục `report/` lên một project, chọn `main.tex` làm tài liệu chính và compiler **XeLaTeX**.
+- **Máy có Tectonic trong PATH:** chạy `python -m scripts.build_report` từ gốc repo.
+- **Máy có TeX Live/MiKTeX và latexmk:** chạy `python -m scripts.build_report --engine latexmk`. Lệnh dùng XeLaTeX và BibTeX.
+- **Compiler portable:** truyền đường dẫn bằng `--compiler <đường_dẫn_tectonic>`. Compiler không nằm trong Git; tải từ [Tectonic chính thức](https://github.com/tectonic-typesetting/tectonic/releases). Lần đầu có thể cần Internet để tải gói TeX.
+
+Script kiểm tra checksum template, ranh giới 8 trang, trích dẫn, lỗi font và chữ tràn cột trước khi xuất `report/Nhom12_DeTai02.pdf`. File trung gian ở `logs/report-build/`. Chỉ biên dịch PDF không cần PyTorch hay mô hình được nạp; nếu chạy qua script cần môi trường Python của repo, hoặc dùng trực tiếp Overleaf/LaTeX.
+
+Khi cần tạo lại bảng/hình từ bộ kết quả đã khóa, cài môi trường SAM, tải/khôi phục các gói Release và dữ liệu gốc, rồi chạy:
+
+```powershell
+python -m scripts.build_report_assets
+python -m scripts.build_report
+```
+
+Lệnh đầu đọc CSV, lịch sử và mask đã lưu, xác minh nguồn ảnh cho các ví dụ, rồi ghi `report/assets/`; không train hoặc suy luận lại. `provenance.json` lưu protocol, checksum bảng đầu vào và ID ảnh minh họa. Bảng pretraining/loss dùng seed 42, bảng kiến trúc dùng seed 42/43/44; SAM có bảng riêng với oracle prompt.
+
+### Demo ảnh mới
+
+Sau khi tải và giải nén gói weights tương ứng, chạy ví dụ M1 dưới đây. Có thể thay `--image` bằng ảnh RGB bất kỳ và `--checkpoint` bằng `best.pt` của M1/M2/M3/A1/L1/L2/L3:
+
+```powershell
+python -m scripts.predict --image data/Kvasir-SEG/images/cju5i5oh2efg60987ez6cpf72.jpg --checkpoint results/M1/20261127T132547Z_full_seed42_b22d2d/best.pt --device auto
+```
+
+CLI chỉ đọc ảnh và checkpoint, không cần mask thật, không tải pretrained encoder. Kết quả ở một thư mục mới trong `results/predictions/`: `mask.png` nhị phân 0/255 và `overlay.png` cùng kích thước ảnh gốc, cùng `metadata.json` chứa hash ảnh/checkpoint, epoch, geometry và ngưỡng. Dùng `--device cpu` nếu không có CUDA; có thể thêm `--checkpoint-sha256 <checksum_trong_manifest>` để xác minh trước khi nạp. Đây là demo suy luận, không thay thế đánh giá trên toàn tập test hoặc xác nhận giá trị lâm sàng.

@@ -1,0 +1,33 @@
+{
+  "lock_id": "42d4e631582c42b378bf5fbf37fc01200bf23358fb871f0013ef6898f52809ba",
+  "example_selection": [
+    {
+      "split": "test",
+      "selection": "low",
+      "image_id": "Kvasir-SEG/cju1dg44i4z3w0801nyz4p6zf.jpg"
+    },
+    {
+      "split": "test",
+      "selection": "high",
+      "image_id": "Kvasir-SEG/cju5i5oh2efg60987ez6cpf72.jpg"
+    },
+    {
+      "split": "external",
+      "selection": "low",
+      "image_id": "CVC-ClinicDB/154.png"
+    },
+    {
+      "split": "external",
+      "selection": "high",
+      "image_id": "CVC-ClinicDB/488.png"
+    }
+  ],
+  "table_inputs_sha256": {
+    "architecture.csv": "ef7019926d557c2db00cc06bc41820c35e772757142fa7da9081d573f9535a0d",
+    "pretraining.csv": "90d7bbb00f534a3d8db674b700ff90d80ccc8d614135b7734cc8925728586040",
+    "loss.csv": "91484d2819483d92791e49d97b24a29baf840c23a4939b4857d717be20c372c7",
+    "by_size.csv": "1e5d7c02cf9bc20ad3a6ef9b170caa0bb1204a78ae5b90cbd59df99bbd778d56",
+    "resources.csv": "ce721adbd44e5632e916e9af521423ae8542a31409be8697de753dcf7d5461d2"
+  },
+  "figures_use_saved_masks_only": true
+}
