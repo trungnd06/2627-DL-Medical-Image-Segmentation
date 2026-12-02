@@ -137,7 +137,7 @@ conda activate medical-seg
 <summary><strong>NVIDIA · driver tương thích CUDA 12.6</strong></summary>
 
 ```powershell
-python -m pip install torch==2.9.1+cu126 --index-url https://download.pytorch.org/whl/cu126
+python -m pip install torch==2.9.1+cu126 torchvision==0.24.1+cu126 --index-url https://download.pytorch.org/whl/cu126
 python -m pip install -r requirements-sam.txt
 ```
 
@@ -147,13 +147,13 @@ python -m pip install -r requirements-sam.txt
 <summary><strong>CPU · máy không có GPU NVIDIA</strong></summary>
 
 ```powershell
-python -m pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -r requirements-sam.txt
 ```
 
 </details>
 
-`requirements-sam.txt` bao gồm môi trường train và SAM chính thức, cần Git trong PATH. Chỉ chạy 01–02: dùng `requirements.txt`; chỉ train CNN/SegFormer: `requirements-training.txt`. Không cần cài lần lượt cả ba. **Pillow 12.0.0** được cố định theo hồ sơ hash ảnh; restart kernel sau khi đổi thư viện. [Các bản PyTorch chính thức](https://pytorch.org/get-started/previous-versions/#v291).
+`requirements-sam.txt` bao gồm môi trường train và SAM chính thức, cần Git trong PATH. Cài `torch` và `torchvision` từ cùng nguồn CPU/CUDA trước khi cài requirements. Chỉ chạy 01–02: dùng `requirements.txt`; chỉ train CNN/SegFormer: `requirements-training.txt`. Không cần cài lần lượt cả ba. **Pillow 12.0.0** được cố định theo hồ sơ hash ảnh; restart kernel sau khi đổi thư viện. [Các bản PyTorch chính thức](https://pytorch.org/get-started/previous-versions/#v291).
 
 **3 · Chuẩn bị dữ liệu và mở notebook.**
 
@@ -180,7 +180,7 @@ python -m jupyterlab
 | 08 | [SAM zero-shot](notebooks/08_sam_zero_shot.ipynb) | S1/S2 với oracle điểm/box trên validation |
 | 09 | [Đánh giá cuối](notebooks/09_final_evaluation.ipynb) | 13 lượt, test/ClinicDB và phân tích lỗi |
 
-Notebook gọi module trong `src/`. 04–08 trình bày **validation seed 42**; kết quả cuối ở 09. Cell train/suy luận mặc định tắt; mỗi lời gọi train tạo run mới. Để xem lại, chạy cell đọc kết quả sau khi khôi phục [bộ Release](#artifacts).
+Notebook gọi module trong `src/`. 04–07 trình bày **validation seed 42**, 08 trình bày SAM đóng băng; kết quả cuối ở 09. Các bảng validation mặc định dùng đúng run tham chiếu trong `configs/evaluation_lock.json`, không tự chuyển sang seed 43–44 hoặc run mới hơn. Cell train/suy luận mặc định tắt; mỗi lời gọi train tạo run mới. Để xem lại, chạy cell đọc kết quả sau khi khôi phục [bộ Release](#artifacts).
 
 <details>
 <summary><strong>Các lệnh terminal thay cho notebook</strong></summary>
@@ -218,7 +218,7 @@ python -m scripts.evaluate report
 
 Các run chính hiện đã đủ; không cần train/suy luận lại chỉ để xem bảng/hình. Lock giữ cấu hình, source hash, split và checkpoint; không ghi đè sau khi xem test. `evaluate --models M1` giới hạn kiến trúc. `--mode smoke --samples 8 --epochs 1` là chẩn đoán tùy chọn; CLI chưa hỗ trợ resume.
 
-Chọn run hiển thị bằng `M1_RUN_DIR`, `M2_RUN_DIR`, `A1_RUN_DIR`, `M3_RUN_DIR`, `L1_RUN_DIR`… hoặc `RUN_DIRS` trong notebook. Chỉ dùng run full hoàn tất, cùng checksum split. Notebook 01 có thể xác minh nguồn qua mạng ngay cả khi đã có dữ liệu; thay đổi thiết lập sau khi xem test phải được ghi là thí nghiệm mới.
+Chọn run hiển thị bằng `M1_RUN_DIR`, `M2_RUN_DIR`, `A1_RUN_DIR`, `M3_RUN_DIR`, `L1_RUN_DIR`… hoặc `RUN_DIRS` trong notebook. Chỉ dùng run full hoàn tất, cùng checksum split; nếu chọn run khác, cập nhật nhận xét tương ứng. Notebook 01 có thể xác minh nguồn qua mạng ngay cả khi đã có dữ liệu; thay đổi thiết lập sau khi xem test phải được ghi là thí nghiệm mới.
 
 </details>
 
@@ -372,7 +372,7 @@ Medical-Image-Segmentation/
 ├── scripts/
 │   ├── prepare_data.py              # Chuẩn bị/kiểm tra dữ liệu từ terminal
 │   ├── preview_data.py              # Kiểm tra pipeline đầu vào
-│   ├── train.py                     # Train M1/M2/M3/A1
+│   ├── train.py                     # Train bảy cấu hình kiến trúc/khởi tạo/loss
 │   ├── export_tensorboard.py        # Tạo log TensorBoard, không train lại
 │   ├── package_artifacts.py         # Đóng gói và kiểm tra bộ kết quả chia sẻ
 │   ├── build_readme_assets.py       # Tạo GIF/biểu đồ từ kết quả đã lưu
@@ -412,7 +412,7 @@ Medical-Image-Segmentation/
 
 ## 📝 Báo cáo và tái lập
 
-**[📄 Nhom12_DeTai02.pdf](report/Nhom12_DeTai02.pdf)** — ACL final, tiếng Việt, A4/hai cột, **7 trang nội dung chính**. Gồm kiến trúc, thiết lập, ablation, ca tốt/xấu, Limitations, đóng góp và công cụ hỗ trợ.
+**[📄 Nhom12_DeTai02.pdf](report/Nhom12_DeTai02.pdf)** — ACL final, tiếng Việt, A4/hai cột, **7 trang nội dung chính, 8 trang tổng cộng**. Gồm kiến trúc, thiết lập, ablation, ca tốt/xấu, Limitations, đóng góp và công cụ hỗ trợ.
 
 <details>
 <summary><strong>Biên dịch PDF và tạo lại hình báo cáo / README</strong></summary>
@@ -432,7 +432,7 @@ python -m scripts.build_report
 python -m scripts.build_readme_assets
 ```
 
-Các lệnh tạo assets đọc kết quả đã lưu, không train/suy luận lại. Quy tắc chọn ảnh/checksum nằm trong `report/assets/provenance.json`, `docs/assets/provenance.json`; banner tĩnh và huy hiệu SVG chỉnh trực tiếp trong `docs/assets/`.
+Các lệnh tạo assets đọc kết quả đã lưu, không train/suy luận lại. Quy tắc chọn ảnh/checksum nằm trong `report/assets/provenance.json`, `docs/assets/provenance.json`. Sơ đồ U-Net dùng ảnh `report/assets/unet_architecture.png` đi kèm repo; script giữ nguyên ảnh này khi tạo lại bảng/hình. Banner tĩnh và huy hiệu SVG chỉnh trực tiếp trong `docs/assets/`.
 
 Banner mở đầu dùng `docs/assets/hero.gif`, có bản tĩnh `hero.svg` cho chế độ giảm chuyển động. Tạo lại bằng `python -m scripts.build_hero_animation`; cần Chrome/Chromium/Edge trong PATH hoặc truyền `--browser <đường_dẫn_trình_duyệt>`. Công cụ dùng Pillow và websocket-client từ môi trường notebook, chỉ dựng hình từ SVG cục bộ, không cần dữ liệu hoặc model.
 

@@ -1,6 +1,8 @@
 """Reproduce final tables/figures from stored native-resolution predictions."""
 
+import csv
 import json
+import math
 from pathlib import Path
 from statistics import mean, stdev
 
@@ -57,19 +59,15 @@ def collect_final(root, lock):
     return results, missing
 
 
-def final_report(project_root, config_path='configs/final_evaluation.yaml'):
-    root = Path(project_root).resolve()
-    lock = load_protocol(root, config_path)
-    results, missing = collect_final(root, lock)
-    output = root / 'results/tables' / f'final_{lock["lock_id"][:12]}'
-    output.mkdir(parents=True, exist_ok=True)
+def result_tables(results, splits):
+    """Derive all trained-model tables from validated per-image results."""
     per_run, by_size, resources = [], [], []
     for (name, seed), result in results.items():
         metadata = result['metadata']
         resources.append({'model': name, 'seed': seed, 'run_dir': metadata['run_dir'],
             **{k: metadata[k] for k in ('checkpoint_sha256', 'selected_epoch', 'parameters', 'training_seconds',
                 'training_hardware', 'hardware', 'precision', 'elapsed_seconds', 'peak_cuda_memory_mb')}})
-        for split in lock['plan']['splits']:
+        for split in splits:
             rows = [r for r in result['rows'] if r['split'] == split]
             per_run.append({'model': name, 'seed': seed, 'split': split, 'samples': len(rows),
                 **{k: mean(float(r[k]) for r in rows) for k in METRICS},
@@ -83,11 +81,64 @@ def final_report(project_root, config_path='configs/final_evaluation.yaml'):
                         'samples': len(selected), **{k: mean(float(r[k]) for r in selected) for k in METRICS}})
     aggregate = _aggregate(per_run, ('model', 'split'))
     size_aggregate = _aggregate(by_size, ('model', 'split', 'size_group'))
+    tables = {'per_run': per_run, 'all_available': aggregate, 'by_size_per_run': by_size,
+              'by_size': size_aggregate, 'resources': resources}
     score_index = {(r['model'], r['seed'], r['split']): r for r in per_run}
-    for filename, rows in (('per_run.csv', per_run), ('all_available.csv', aggregate),
-                           ('by_size_per_run.csv', by_size), ('by_size.csv', size_aggregate), ('resources.csv', resources)):
+    for title, models in GROUPS.items():
+        seeds = sorted(set.intersection(*[{s for (m, s) in results if m == name} for name in models]))
+        tables[title] = _aggregate([score_index[name, seed, split] for name in models for seed in seeds
+                                   for split in splits], ('model', 'split'))
+    return tables
+
+
+def load_report_tables(project_root, lock, *, results=None, names=None):
+    """Reject stale/edited summary CSVs before exporting report or README figures."""
+    root = Path(project_root).resolve()
+    if results is None:
+        results, missing = collect_final(root, lock)
+        if missing:
+            raise ValueError(f'Incomplete final results: {missing}')
+    if set(results) != set(planned_pairs(lock)):
+        raise ValueError('Publication assets require all planned model/seed results')
+    derived = result_tables(results, lock['plan']['splits'])
+    selected = names if names is not None else ('architecture', 'pretraining', 'loss', 'by_size', 'resources')
+    directory = root / 'results/tables' / f'final_{lock["lock_id"][:12]}'
+    for name in selected:
+        path = directory / f'{name}.csv'
+        with path.open(encoding='utf-8-sig', newline='') as source:
+            recorded = list(csv.DictReader(source))
+        expected = derived[name]
+        matches = len(recorded) == len(expected)
+        for actual, row in zip(recorded, expected):
+            matches &= actual.keys() == row.keys()
+            for key, value in row.items():
+                if isinstance(value, float):
+                    try:
+                        matches &= math.isclose(float(actual.get(key, '')), value, rel_tol=1e-12, abs_tol=1e-12)
+                    except (TypeError, ValueError):
+                        matches = False
+                else:
+                    matches &= actual.get(key) == ('' if value is None else str(value))
+        if not matches:
+            raise ValueError(f'Summary CSV disagrees with validated predictions: {path}. '
+                             'Regenerate with python -m scripts.evaluate report.')
+    return {name: derived[name] for name in selected}
+
+
+def final_report(project_root, config_path='configs/final_evaluation.yaml'):
+    root = Path(project_root).resolve()
+    lock = load_protocol(root, config_path)
+    results, missing = collect_final(root, lock)
+    output = root / 'results/tables' / f'final_{lock["lock_id"][:12]}'
+    output.mkdir(parents=True, exist_ok=True)
+    tables = result_tables(results, lock['plan']['splits'])
+    per_run, aggregate, size_aggregate, resources = (tables[name] for name in
+        ('per_run', 'all_available', 'by_size', 'resources'))
+    score_index = {(r['model'], r['seed'], r['split']): r for r in per_run}
+    for name in ('per_run', 'all_available', 'by_size_per_run', 'by_size', 'resources'):
+        rows = tables[name]
         if rows:
-            save_csv(output / filename, tuple(rows[0]), rows)
+            save_csv(output / f'{name}.csv', tuple(rows[0]), rows)
     lines = ['# Đánh giá cuối', '', f'Protocol: `{lock["lock_id"]}`.', '',
         'Checkpoint chọn bằng validation Dice; test/ClinicDB không tham gia chọn epoch, loss, threshold hoặc seed. '
         'Metric tính từng ảnh ở kích thước gốc rồi lấy trung bình. Mean ± std là trung bình và độ lệch chuẩn mẫu giữa các seed; '
@@ -107,8 +158,7 @@ def final_report(project_root, config_path='configs/final_evaluation.yaml'):
                 ablation_table(dirs['A1'], dirs['M2'])
             if title == 'loss':
                 loss_runs(root, run_dirs={m: root / results[m, seed]['metadata']['run_dir'] for m in models})
-        rows = _aggregate([score_index[name, seed, split] for name in models for seed in seeds
-                           for split in lock['plan']['splits']], ('model', 'split'))
+        rows = tables[title]
         save_csv(output / f'{title}.csv', tuple(rows[0]), rows)
         table = _table(rows)
         (output / f'{title}.md').write_text(table + '\n', encoding='utf-8')

@@ -1,5 +1,5 @@
-# Install a suitable CPU/CUDA torch wheel first (see README).
-# Existing 2.9.1+cu126 satisfies this version; pip need not replace it.
+# Install torch and torchvision from the same CPU/CUDA index first (see README).
+# Local build suffixes such as +cu126 satisfy the versions below.
 -r requirements.txt
 torch==2.9.1
 PyYAML>=6.0,<7

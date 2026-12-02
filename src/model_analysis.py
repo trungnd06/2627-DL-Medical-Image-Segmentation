@@ -105,7 +105,8 @@ def analyze_architecture_runs(project_root, run_dirs, *, split_dir='splits'):
               f"M2 tương ứng là **{m2['low']}** và **{m2['high']}** ảnh.",
               '\nĐối chiếu tại checkpoint tốt nhất của từng run theo validation Dice. '
               'Các kiến trúc và cách khởi tạo khác nhau; bảng này chưa tách riêng tác động của attention. '
-              f"Kết quả thuộc validation, seed **{config['seed']}**; chưa có đánh giá test/external hoặc độ lệch chuẩn qua nhiều seed."]
+              f"Bảng này chỉ phân tích validation, seed **{config['seed']}**. "
+              'Kết quả test/external và độ lệch chuẩn giữa các seed được báo cáo riêng ở notebook 09.']
     if not all(s['metadata']['review_status']['ready_for_final_reporting'] for s in summaries.values()):
         lines.append('\nTrạng thái rà ảnh còn provisional; giữ giới hạn này khi báo cáo.')
     # Fixed rule: two M3 failures, two largest M3 gains and two largest M3 losses.

@@ -17,7 +17,7 @@ def common_run_settings(config, *, exclude_training=()):
                          if key not in exclude_training}}
 
 
-def find_completed_run(project_root, experiment, *, split_dir='splits', run_dir=None):
+def find_completed_run(project_root, experiment, *, split_dir='splits', run_dir=None, seed=None):
     """Select a completed run by frozen split checksums, independent of storage location."""
     root = Path(project_root).resolve()
     if experiment not in EXPERIMENTS:
@@ -33,6 +33,7 @@ def find_completed_run(project_root, experiment, *, split_dir='splits', run_dir=
         config = load_config(directory / 'config.yaml')
         actual_experiment = model_experiment_id(config['model'], config.get('training', {}).get('loss', 'bce_dice'))
         return (actual_experiment == experiment
+                and (seed is None or config['seed'] == metadata.get('seed') == seed)
                 and metadata.get('experiment_id') in (None, experiment)
                 and metadata.get('split_sha256') == expected_hashes)
 
@@ -50,10 +51,37 @@ def find_completed_run(project_root, experiment, *, split_dir='splits', run_dir=
     return None
 
 
+def find_validation_run(project_root, experiment, *, split_dir='splits', run_dir=None):
+    """Keep validation views on the locked reference, without requiring weights."""
+    root = Path(project_root).resolve()
+    if run_dir is not None:
+        return find_completed_run(root, experiment, split_dir=split_dir, run_dir=run_dir)
+    lock_path = root / 'configs/evaluation_lock.json'
+    if lock_path.is_file():
+        lock = json.loads(lock_path.read_text(encoding='utf-8'))
+        payload = {key: value for key, value in lock.items() if key != 'lock_id'}
+        if lock['lock_id'] != sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest():
+            raise ValueError('Validation reference lock checksum changed')
+        seed = lock['plan']['single_seed']
+        pinned = lock['initial_runs'].get(f'{experiment}/{seed}')
+        if pinned is not None:
+            directory = root / pinned['path']
+            for name in ('config.yaml', 'metadata.json', 'history.csv', 'best_val_metrics.csv'):
+                path = directory / name
+                if not path.is_file():
+                    raise FileNotFoundError(f'Missing locked validation artifact: {path}. Restore results.zip from the Release.')
+                if sha256(path.read_bytes()).hexdigest() != pinned['sha256'][name]:
+                    raise ValueError(f'Locked validation artifact changed: {path}')
+            return find_completed_run(root, experiment, split_dir=split_dir, run_dir=directory, seed=seed)
+    else:
+        seed = 42
+    return find_completed_run(root, experiment, split_dir=split_dir, seed=seed)
+
+
 def select_completed_runs(project_root, experiments, *, run_dirs=None, split_dir='splits'):
-    """Resolve explicit selections, or the latest matching run for each model."""
+    """Resolve explicit selections, or the reference validation run for each model."""
     choices = run_dirs or {}
-    return {name: find_completed_run(project_root, name, split_dir=split_dir, run_dir=choices.get(name))
+    return {name: find_validation_run(project_root, name, split_dir=split_dir, run_dir=choices.get(name))
             for name in experiments}
 
 
@@ -186,7 +214,7 @@ def compare_saved_runs(project_root, *, split_dir='splits', run_dirs=None,
     for experiment in experiments:
         if run_dirs is not None and run_dirs.get(experiment) is None:
             continue
-        directory = find_completed_run(root, experiment, split_dir=split_dir,
+        directory = find_validation_run(root, experiment, split_dir=split_dir,
                                        run_dir=run_dirs.get(experiment) if run_dirs is not None else None)
         if directory is None:
             continue

@@ -2,8 +2,9 @@ import hashlib
 import json
 import unittest
 import zipfile
+from unittest.mock import patch
 
-from scripts.package_artifacts import _write_archive, verify_package
+from scripts.package_artifacts import _source_files, _write_archive, verify_package
 from src.datasets.common import file_sha256
 from test_data_preparation import temporary_workspace
 
@@ -18,6 +19,16 @@ def write_manifest(directory, archives):
 
 
 class ArtifactPackageTests(unittest.TestCase):
+    def test_source_snapshot_contains_readme_assets_and_excludes_private_files(self):
+        with temporary_workspace() as root:
+            names = ['README.md', 'src/inference.py', 'docs/assets/hero.gif', 'docs/assets/hero.svg',
+                     'docs/assets/results.png', 'report/main.tex', 'AGENTS.md', 'note.md', 'debug.log',
+                     'data/Kvasir-SEG/images/a.jpg', 'results/M1/run/best.pt']
+            with patch('scripts.package_artifacts.subprocess.check_output',
+                       return_value=('\0'.join(names) + '\0').encode('utf-8')):
+                selected = {p.relative_to(root).as_posix() for p in _source_files(root)}
+            self.assertEqual(selected, set(names[:6]))
+
     def test_relative_paths_and_original_bytes_survive_archive(self):
         with temporary_workspace() as root:
             source = root / 'results/M1/run/best.pt'

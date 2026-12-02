@@ -31,10 +31,15 @@ def build_report(project_root, *, compiler=None, engine='tectonic'):
                    '-outdir=' + str(destination), 'main.tex']
     subprocess.run(command, cwd=report, env=environment, check=True)
     auxiliary = (destination / 'main.aux').read_text(encoding='utf-8')
-    match = re.search(r'\\newlabel\{sec:limitationsstart\}\{\{[^}]*\}\{(\d+)\}', auxiliary)
-    if match is None:
-        raise ValueError('Cannot verify the main-content boundary')
-    pages = int(match.group(1)) - 1
+    main_labels = ('sec:mainend', 'fig:unet', 'fig:curves', 'fig:examples',
+                   'tab:architecture', 'tab:pretraining', 'tab:loss', 'tab:sizes', 'tab:sam')
+    page_numbers = []
+    for label in main_labels:
+        match = re.search(r'\\newlabel\{' + re.escape(label) + r'\}\{\{[^}]*\}\{(\d+)\}', auxiliary)
+        if match is None:
+            raise ValueError(f'Cannot verify the page of main content: {label}')
+        page_numbers.append(int(match.group(1)))
+    pages = max(page_numbers)
     if pages > 8:
         raise ValueError(f'Main content exceeds 8 pages: {pages}')
     log = (destination / 'main.log').read_text(encoding='utf-8', errors='replace')

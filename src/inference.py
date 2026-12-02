@@ -28,6 +28,8 @@ def predict_image(project_root, image_path, checkpoint_path, *, output_dir='resu
     checksum = file_sha256(checkpoint_path)
     if checkpoint_sha256 is not None and checksum != checkpoint_sha256:
         raise ValueError('Checkpoint SHA-256 does not match')
+    with Image.open(image_path) as source:
+        original = source.convert('RGB')
     checkpoint = torch.load(checkpoint_path, map_location='cpu', weights_only=True)
     if checkpoint['mode'] != 'full':
         raise ValueError('Demo requires a full training checkpoint')
@@ -40,13 +42,13 @@ def predict_image(project_root, image_path, checkpoint_path, *, output_dir='resu
     transform = SegmentationTransform(size=tuple(data['image_size']), training=False,
         mask_threshold=data['mask_threshold'], mean=data['mean'], std=data['std'],
         resize_mode=data['resize_mode'], image_pad_value=data['image_pad_value'])
-    with Image.open(image_path) as source:
-        original = source.convert('RGB')
     # The paired transform needs a placeholder; no annotation is read or used by the model.
     sample = transform.apply(original, Image.new('L', original.size, 0))
     with torch.inference_mode():
         logits = model(sample['image'].unsqueeze(0).to(selected_device))
         restored = restore_original_logits(logits, [sample['geometry']])[0]
+        if not torch.isfinite(restored).all():
+            raise ValueError('Prediction contains non-finite logits; no mask was saved')
         mask = (restored.sigmoid() >= config['evaluation']['threshold'])[0, 0].cpu().numpy()
     pixels = np.asarray(original).copy()
     pixels[mask] = (.55 * pixels[mask] + .45 * np.array([0, 255, 0])).astype(np.uint8)

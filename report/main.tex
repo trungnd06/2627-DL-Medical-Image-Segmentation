@@ -7,6 +7,7 @@
 \usepackage{polyglossia}
 \setdefaultlanguage{vietnamese}
 \usepackage{amsmath,amssymb,graphicx,booktabs,xurl}
+\usepackage{flushend}
 \graphicspath{{assets/}}
 \title{Phân đoạn polyp nội soi: đối chiếu U-Net, SegFormer,\newline hàm mất mát và SAM có gợi ý}
 \author{Nguyễn Đức Trung \\ 24022473 \And Lê Minh Đức \\ 24022291 \And Phạm Sỹ Toàn \\ 24022467
@@ -50,10 +51,10 @@ Augmentation chỉ áp dụng trên train: lật ngang/dọc độc lập với 
 \paragraph{M1: U-Net tự cài.}
 Mỗi DoubleConv gồm hai convolution $3\times3$, padding 1, mỗi convolution theo sau bởi ReLU. Bốn mức encoder có 32/64/128/256 kênh; bottleneck có 512 kênh. Max-pooling giảm kích thước hai lần theo mỗi chiều. Decoder dùng transposed convolution $2\times2$ stride 2, nối skip theo chiều kênh rồi DoubleConv. Lớp $1\times1$ cuối xuất một kênh logits; không sigmoid trong mô hình. M1 không dùng BatchNorm hoặc dropout, có 7,760,097 tham số. Hình~\ref{fig:unet} mô tả cấu trúc thực tế.
 
-\begin{figure*}[t]
+\begin{figure*}[!t]
 \centering
-\includegraphics[width=\textwidth]{unet_architecture.pdf}
-\caption{U-Net M1 tự cài. Các hộp ghi số kênh và kích thước đặc trưng với đầu vào 256 pixel. Mũi tên cong là skip connection nối đặc trưng; convolution cuối xuất logits nhị phân.}
+\includegraphics[width=\textwidth]{unet_architecture.png}
+\caption{Kiến trúc U-Net M1 với đầu vào RGB $3\times256\times256$. Kích thước đặc trưng ghi theo thứ tự $C\times H\times W$. Các đường tím nối đặc trưng encoder với decoder tương ứng qua phép nối kênh (C); convolution $1\times1$ cuối xuất logits một kênh.}
 \label{fig:unet}
 \end{figure*}
 
@@ -110,7 +111,7 @@ Phân nhóm kích thước dựa trên tỷ lệ diện tích mask/ảnh gốc. 
 
 \section{Kết quả thực nghiệm}
 \subsection{So sánh kiến trúc và chuyển nguồn}
-\begin{table*}[t]
+\begin{table*}[!t]
 \centering\small
 \input{assets/architecture.tex}
 \caption{Kết quả chính: mean $\pm$ std mẫu giữa seed 42/43/44, cùng 150 ảnh test và 612 ảnh ClinicDB mỗi seed. Tham số tính trên toàn mô hình. Các cấu hình khác nhau về kiến trúc và khởi tạo nên không tách riêng được tác dụng của attention.}
@@ -123,40 +124,51 @@ M1 có Dice test $0.7858\pm0.0134$ và ClinicDB $0.6210\pm0.0255$. So với test
 
 Độ lệch chuẩn Dice ClinicDB của M2 là 0.0472; ba seed trải từ 0.7208 đến 0.8152. M3 có độ lệch chuẩn 0.0052 trong ba lượt. Chỉ ba seed và một split không đủ để khẳng định tính ổn định tổng quát hoặc ý nghĩa thống kê; không chọn riêng seed có điểm cao nhất để báo cáo.
 
-\begin{figure*}[t]
+\begin{figure}[!t]
 \centering
-\includegraphics[width=\textwidth]{learning_curves.pdf}
-\caption{Learning curves seed 42 của M1/M2/M3. Nét đứt: train có augmentation; nét liền: validation. Loss tính trên vùng hợp lệ của khung đầu vào; Dice/IoU train ở đầu vào 256 pixel, validation ở kích thước gốc. Khoảng cách hai đường không trực tiếp đo overfitting trên cùng phân bố đầu vào. Các run cùng dùng BCE + soft Dice.}
+\includegraphics[width=\columnwidth]{learning_curves.pdf}
+\caption{Loss, Dice, IoU và LR của M1/M2/M3, seed 42, cùng BCE + Dice. Nét đứt: train có augmentation; nét liền: validation. Dice/IoU train đo ở 256 pixel, validation ở ảnh gốc; khoảng cách hai đường không trực tiếp đo overfitting trong cùng điều kiện.}
 \label{fig:curves}
-\end{figure*}
+\end{figure}
 
 Hình~\ref{fig:curves} giữ lại toàn bộ epoch đã hoàn tất của lượt seed 42, gồm loss, Dice, IoU và LR. Early stopping khiến độ dài các run khác nhau; M1 chọn epoch 94 và dừng 114, M2 chọn 46 và dừng 66, M3 chọn 51 và dừng 71. Không dùng epoch cuối nếu checkpoint validation tốt nhất nằm trước đó. Các biểu đồ bổ sung cho từng seed được chia sẻ cùng lịch sử CSV.
 
+
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{examples.png}
+\caption{Ví dụ tốt/xấu ở seed 42: mỗi tập chọn một ảnh có Dice trung bình ba kiến trúc thấp nhất (low) và cao nhất (high); hòa xử lý theo ID. Thứ tự cột: ảnh RGB, nhãn, M1, M2, M3. Hình dùng mask gốc đã lưu, không suy luận lại. Quy tắc chọn được công bố để tránh chỉ đưa ảnh thuận lợi.}
+\label{fig:examples}
+\end{figure*}
+
 \section{Phân tích}
 \subsection{Vai trò của pretraining}
-\begin{table*}[t]
+\begin{table}[!htbp]
 \centering\small
+\setlength{\tabcolsep}{3pt}
 \input{assets/pretraining.tex}
-\caption{Đối chứng A1--M2 trên cùng seed 42, kiến trúc và điều kiện ngoài khởi tạo encoder. D/I/P/R lần lượt là Dice/IoU/Precision/Recall; các giá trị là trung bình theo ảnh.}
+\caption{A1--M2, seed 42; cùng điều kiện ngoài khởi tạo encoder. D/I/P/R: Dice/IoU/Precision/Recall, trung bình theo ảnh.}
 \label{tab:pretraining}
-\end{table*}
+\end{table}
 
 M2 tốt hơn A1 ở cả hai tập (Bảng~\ref{tab:pretraining}). Dice tăng 4.47 điểm phần trăm trên test và 11.89 trên ClinicDB; IoU tăng tương ứng 5.90 và 14.12 điểm. Trên ClinicDB, precision M2/A1 là 0.8511/0.6699 trong khi recall là 0.8290/0.8677. Trong lượt này, pretraining gắn với giảm dự đoán thừa và cải thiện chồng lấp, dù recall thấp hơn A1. Không diễn giải mọi metric đều tăng hoặc suy rộng kết quả một seed thành bảo đảm cho các lần khởi tạo khác.
 
 \subsection{Ảnh hưởng của hàm mất mát}
-\begin{table*}[t]
+\begin{table}[!htbp]
 \centering\small
+\setlength{\tabcolsep}{3pt}
 \input{assets/loss.tex}
-\caption{Đối chứng loss ở seed 42: M2 dùng BCE + Dice; L1 Dice; L2 Focal; L3 Tversky. Các run có cùng khởi tạo encoder/decoder/head và điều kiện ngoài loss. Không so độ lớn loss khác công thức.}
+\caption{Đối chứng loss, seed 42: M2 (BCE + Dice), L1 (Dice), L2 (Focal), L3 (Tversky); cùng khởi tạo và điều kiện ngoài loss.}
 \label{tab:loss}
-\end{table*}
+\end{table}
 
 L1 đạt Dice test 0.8894, chỉ hơn M2 0.0004; IoU L1 lại thấp hơn (0.8300 so với 0.8343). Theo từng ảnh không rỗng, $D=2I/(1+I)$ là quan hệ đơn điệu, nhưng phép biến đổi phi tuyến và bước lấy trung bình có thể làm đảo thứ hạng giữa các mô hình. Chênh lệch nhỏ một seed không đủ để kết luận Dice loss tốt hơn loss kết hợp.
 
 Trên ClinicDB, BCE + Dice giữ Dice/IoU cao nhất trong bốn lựa chọn đã thử (0.8152/0.7368). L3 có recall 0.8705, cao hơn M2 0.8290, nhưng precision giảm từ 0.8511 xuống 0.6349 và Dice giảm còn 0.7020. Hệ số $0.7$ cho FN của Tversky thể hiện mục tiêu phạt bỏ sót mạnh hơn, song số liệu này chỉ hỗ trợ mô tả đánh đổi ở thiết lập hiện tại, không chứng minh nguyên nhân duy nhất. Focal đạt Dice 0.8659 trên test và 0.7302 trên ClinicDB; chưa khảo sát thêm $\alpha,\gamma$ nên không kết luận Focal kém trong mọi cấu hình.
 
 \subsection{Kích thước polyp và ví dụ đầu ra}
-\begin{table}[t]
+\begin{table}[!htbp]
 \centering\small
 \input{assets/sizes.tex}
 \caption{Dice ClinicDB theo tỷ lệ diện tích, trung bình ba seed. Ngưỡng lấy từ train; $n$ là số ảnh mỗi seed.}
@@ -165,17 +177,14 @@ Trên ClinicDB, BCE + Dice giữ Dice/IoU cao nhất trong bốn lựa chọn đ
 
 ClinicDB có 340/612 ảnh thuộc nhóm nhỏ theo ngưỡng train. M3 đạt Dice 0.8309 ở nhóm này, so với M2 0.7440 và M1 0.5864 (Bảng~\ref{tab:sizes}). Nhóm vừa có kết quả tốt hơn nhóm nhỏ ở cả ba cấu hình. Tuy nhiên, kích thước không phải biến duy nhất thay đổi; không suy ra quan hệ nhân quả hoặc tính đơn điệu giữa diện tích và chất lượng.
 
-\begin{figure*}[t]
-\centering
-\includegraphics[width=\textwidth]{examples.png}
-\caption{Ví dụ tốt/xấu ở seed 42: mỗi tập chọn một ảnh có Dice trung bình ba kiến trúc thấp nhất (low) và cao nhất (high); hòa xử lý theo ID. Thứ tự cột: ảnh RGB, nhãn, M1, M2, M3. Hình dùng mask gốc đã lưu, không suy luận lại. Quy tắc chọn được công bố để tránh chỉ đưa ảnh thuận lợi.}
-\label{fig:examples}
-\end{figure*}
+
 
 Hình~\ref{fig:examples} cho thấy mức chồng lấp chưa đồng đều giữa các ảnh, ngay cả khi trung bình tập cao. Các bảng rà lỗi đầy đủ phân loại thiếu vùng, dự đoán thừa, bỏ sót nhiều vùng và trường hợp chồng lấp tốt bằng đối chiếu mask. Ví dụ xấu có thể chứa cả vùng thiếu và vùng thừa; không tự gán nguyên nhân lâm sàng từ điểm Dice. Ở seed 42, số ảnh Dice $<0.5$ trên test là 21/9/7 với M1/M2/M3, và trên ClinicDB là 207/58/33. Các ảnh này được giữ trong trung bình, không loại khỏi báo cáo.
 
+
+
 \subsection{SAM và lượng thông tin của prompt}
-\begin{table}[t]
+\begin{table}[!htbp]
 \centering\small
 \input{assets/sam.tex}
 \caption{SAM ViT-B đóng băng với prompt oracle: S1 một điểm, S2 box. Mẫu số là 150 ảnh test và 612 ClinicDB, không có GT rỗng. Không xếp hạng trực tiếp với bảng mô hình tự động.}
@@ -190,7 +199,6 @@ S2 đạt Dice/IoU 0.8475/0.7798 trên test và 0.8968/0.8326 trên ClinicDB, so
 Quy trình chung giúp đối chiếu ba cấu hình kiến trúc ở kích thước gốc, tách đối chứng pretraining và loss, đồng thời ghi rõ thông tin bổ sung của prompt. SegFormer-B0 đạt Dice/IoU trung bình cao nhất trong các cấu hình đã thử và giảm điểm ít nhất khi chuyển từ Kvasir test sang ClinicDB. Đối chứng cùng kiến trúc ủng hộ lợi ích của pretraining ở seed 42; Tversky làm rõ đánh đổi recall--precision, còn SAM phụ thuộc mạnh vào kiểu oracle prompt. Hướng tiếp theo là đánh giá theo bệnh nhân/chuỗi, lặp seed cho các đối chứng loss/khởi tạo, kiểm tra độ phân giải và biến đổi màu bằng validation, cùng prompt do người dùng hoặc detector cung cấp. Các thiết lập mới cần được đánh giá như thí nghiệm mới sau khi đã xem test hiện tại.
 
 \label{sec:mainend}
-\clearpage
 \section*{Limitations}
 \label{sec:limitationsstart}
 Kết quả chỉ bao phủ một lớp polyp trong hai nguồn ảnh có nhãn. Không có thông tin đầy đủ về bệnh nhân/chuỗi nội soi để kiểm chứng độc lập ở mức bệnh nhân. Rà gần trùng dựa trên hash và xem ảnh có thể bỏ sót liên hệ; 2,124 cặp ClinicDB chưa được rà thủ công. Dù external không tham gia train, tương quan giữa các ảnh có thể làm độ bất định thực lớn hơn suy luận từ số ảnh.
@@ -211,38 +219,28 @@ Phân công dưới đây được lập theo xác nhận của nhóm, bao gồm
 Các phần dữ liệu/split, đối chứng pretraining, đánh giá nhiều seed, SAM, mã tái tạo kết quả và báo cáo là nội dung dùng chung để cả nhóm đọc chéo và chuẩn bị vấn đáp. Việc ghi phân công không thay cho yêu cầu mỗi thành viên giải thích được mã và số liệu khi được hỏi.
 
 \section*{Công cụ hỗ trợ và khả năng tái tạo}
-Nhóm sử dụng ChatGPT/Codex để hỗ trợ triển khai và chỉnh sửa code, kiểm thử, rà tính nhất quán của thí nghiệm, tổng hợp số liệu và soạn thảo báo cáo. AI không phải nguồn sinh số liệu thực nghiệm; bảng và hình lấy từ CSV, metadata và mask đã lưu. Nhóm chịu trách nhiệm kiểm tra và giải thích nội dung sử dụng. M1 được triển khai trực tiếp bằng PyTorch; M2/A1/loss dùng SMP; M3 dùng Transformers; SAM dùng SDK gốc. Các nguồn mã mở và checkpoint được dẫn tại phụ lục.
+ChatGPT/Codex hỗ trợ viết/rà code, kiểm thử, tổng hợp số liệu và soạn thảo; nhóm kiểm tra và chịu trách nhiệm giải thích nội dung sử dụng. Số liệu và hình kết quả lấy từ CSV, metadata và mask đã lưu; sơ đồ kiến trúc được đối chiếu với code. M1 tự cài bằng PyTorch; M2/A1/loss dùng SMP, M3 dùng Transformers, SAM dùng SDK gốc; nguồn ở phụ lục.
 
-Repo công khai: \url{https://github.com/trungnd06/2627-DL-Medical-Image-Segmentation}. Bộ 13 checkpoint, config, metadata, CSV, mask và TensorBoard được chia sẻ qua Release \nolinkurl{step09-artifacts-20261201}. Event TensorBoard được phát lại từ \texttt{history.csv}; timestamp là thời điểm xuất, không phải bằng chứng ghi trực tuyến khi train. Link tải công khai đã được kiểm tra; việc chuyển link cho giảng viên và xác nhận nhận tài liệu do nhóm thực hiện.
+\href{https://github.com/trungnd06/2627-DL-Medical-Image-Segmentation}{Repository} và \href{https://github.com/trungnd06/2627-DL-Medical-Image-Segmentation/releases/tag/step09-artifacts-20261201}{Release kết quả} công khai cung cấp 13 checkpoint, config, metadata, CSV, mask và TensorBoard. Event được phát lại từ \texttt{history.csv}; timestamp là lúc xuất, không phải log trực tuyến khi train. Nhóm cần gửi link và xác nhận giảng viên nhận tài liệu.
+
+Sau khi khôi phục Release theo README, gọi module \texttt{scripts.build\_report\_assets} bằng \texttt{python -m} để tái tạo bảng/hình từ mask và metric đã kiểm tra, không train/suy luận lại. Ví dụ seed 42 dùng quy tắc low/high trong caption; ID tại \texttt{report/assets/provenance.json}. Assets đi kèm hỗ trợ biên dịch PDF độc lập.
+
+Demo \texttt{scripts.predict} nhận ảnh RGB và \texttt{best.pt}, xuất mask/overlay kích thước gốc qua letterbox và khôi phục logits; không cần nhãn hoặc tải lại encoder. Đầu ra kèm hash ảnh/checkpoint, epoch và geometry. Demo không bổ sung vào bảng test hoặc dùng tinh chỉnh; SAM oracle là thiết lập riêng. Lệnh chạy chi tiết ở README.
 
 \bibliography{references}
 
-\clearpage
 \appendix
 \section{Chi tiết tài nguyên và run}
 \label{app:resources}
-\begin{table}[ht]
+\begin{table}[!htbp]
 \centering\small
 \input{assets/resources.tex}
 \caption{Tài nguyên của 13 run trên RTX 4050 Laptop GPU. Suy luận là thời gian cho 762 ảnh test + ClinicDB, float32, batch 8, gồm pipeline và lưu mask; không chuyển thành FPS thuần mô hình. Train gồm các epoch đã hoàn tất trước early stopping.}
 \end{table}
 
-Các run và checkpoint có SHA-256 trong \nolinkurl{artifact_manifest.json}; ngưỡng, split, nguồn dữ liệu và mã suy luận có trong lock. ID protocol đầy đủ là \nolinkurl{42d4e631582c42b378bf5fbf37fc01200bf23358fb871f0013ef6898f52809ba}. Khi tái tạo, không ghi đè lock hoặc tự chia lại dữ liệu; tải đúng các gói Release rồi chạy các cell đọc kết quả hoặc CLI report.
+SHA-256 của 13 run/checkpoint nằm trong \nolinkurl{artifact_manifest.json}. Protocol \texttt{42d4e631582c} được định danh đầy đủ trong \texttt{configs/evaluation\_lock.json}. Khôi phục đúng Release theo README, giữ nguyên lock và split khi tái tạo.
 
-\section{Nguồn triển khai và trọng số}
-\begin{itemize}
-\item SMP 0.5.0: \url{https://github.com/qubvel-org/segmentation_models.pytorch/tree/v0.5.0}. Encoder ResNet34 dùng bộ ImageNet1K V1; provenance từng run lưu nguồn và hash khởi tạo.
-\item M3: \url{https://huggingface.co/nvidia/mit-b0}, revision \nolinkurl{80983a413c30d36a39c20203974ae7807835e2b4}. Không nạp decode head ADE20K hoặc checkpoint fine-tune polyp.
-\item SAM: \url{https://github.com/facebookresearch/segment-anything}, commit \nolinkurl{dca509fe793f601edb92606367a655c15ac00fdf}. Checkpoint \nolinkurl{sam_vit_b_01ec64.pth}, SHA-256 được khóa trong \texttt{configs/sam.yaml}.
-\item Template: \url{https://github.com/acl-org/acl-style-files}, revision \nolinkurl{d5adc823ff0f80f98c80405ca0ab66c68e684409}. Giữ nguyên style ACL, dùng final, A4 và hai cột với XeLaTeX.
-\end{itemize}
-
-\section{Tái tạo bảng và hình báo cáo}
-Sau khi cài môi trường và khôi phục bộ kết quả theo README, chạy từ gốc repo:
-\noindent\texttt{python -m} \texttt{scripts.build\_report\_assets}
-Lệnh đọc kết quả đã khóa, kiểm tra mask/metric, sinh bảng và hình trong \texttt{report/assets/}; không huấn luyện hoặc suy luận lại. Hình ví dụ lấy seed 42 và quy tắc low/high công bố trong caption, ID lưu tại \texttt{assets/provenance.json}. Các tệp nhỏ trong thư mục này đi kèm mã nguồn báo cáo để người nhận biên dịch PDF khi chưa tải bộ kết quả lớn.
-
-\section{Demo ảnh mới}
-CLI \nolinkurl{scripts.predict} nhận một ảnh RGB và checkpoint \texttt{best.pt}, xuất mask nhị phân/overlay cùng kích thước gốc, không cần nhãn. Demo dùng lại letterbox và khôi phục logits của pipeline đánh giá; không tải lại pretrained encoder. Hash ảnh/checkpoint, epoch và geometry được lưu kèm đầu ra. Hướng dẫn lệnh nằm trong README; kết quả demo không được thêm vào bảng test hoặc dùng tinh chỉnh sau đánh giá. SAM oracle là thiết lập riêng, không thuộc giao diện ảnh-only này.
+\paragraph{Nguồn triển khai và trọng số.}
+\href{https://github.com/qubvel-org/segmentation_models.pytorch/tree/v0.5.0}{SMP 0.5.0} dùng ResNet34 ImageNet1K V1; hash khởi tạo lưu theo run. Liên kết \href{https://huggingface.co/nvidia/mit-b0/tree/80983a413c30d36a39c20203974ae7807835e2b4}{MiT-B0}, \href{https://github.com/facebookresearch/segment-anything/tree/dca509fe793f601edb92606367a655c15ac00fdf}{SAM gốc} và \href{https://github.com/acl-org/acl-style-files/tree/d5adc823ff0f80f98c80405ca0ab66c68e684409}{ACL style files} cố định revision/commit. Weights \nolinkurl{sam_vit_b_01ec64.pth} và SHA-256 tại \texttt{configs/sam.yaml}; revision/checksum template tại \texttt{template-source.json}.
 
 \end{document}

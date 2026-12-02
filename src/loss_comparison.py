@@ -120,7 +120,8 @@ def compare_loss_runs(project_root, *, run_dirs=None, split_dir='splits'):
         sample = next(iter(summaries.values()))
         metadata = sample['metadata']
         lines.append(f"\nValidation seed **{sample['config']['seed']}**, **{metadata['counts']['val']}** ảnh, "
-                     f"**{metadata['parameters']:,}** tham số. Một seed chưa cho độ ổn định hoặc ý nghĩa thống kê; chưa đánh giá test/ClinicDB.")
+                     f"**{metadata['parameters']:,}** tham số. Một seed chưa cho độ ổn định hoặc ý nghĩa thống kê. "
+                     'Kết quả test/ClinicDB được báo cáo riêng ở notebook 09.')
         if not all(s['metadata']['review_status']['ready_for_final_reporting'] for s in summaries.values()):
             lines.append('\nTrạng thái rà dữ liệu còn provisional; chưa dùng làm kết quả cuối.')
     output = root / 'results/tables'

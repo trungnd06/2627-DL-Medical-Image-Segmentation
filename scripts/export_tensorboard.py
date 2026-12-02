@@ -10,9 +10,10 @@ from src.models import EXPERIMENTS
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--project-root', default='.')
-    parser.add_argument('--models', nargs='+', choices=EXPERIMENTS, default=list(EXPERIMENTS))
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--models', nargs='+', choices=EXPERIMENTS, default=list(EXPERIMENTS))
     parser.add_argument('--output-dir', default='logs/tensorboard')
-    parser.add_argument('--final-plan', action='store_true', help='Export every locked model/seed, including repeated seeds')
+    selection.add_argument('--final-plan', action='store_true', help='Export every locked model/seed, including repeated seeds')
     parser.add_argument('--config', default='configs/final_evaluation.yaml')
     args = parser.parse_args()
     root = find_project_root(args.project_root)

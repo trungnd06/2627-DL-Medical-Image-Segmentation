@@ -29,5 +29,10 @@
     "by_size.csv": "1e5d7c02cf9bc20ad3a6ef9b170caa0bb1204a78ae5b90cbd59df99bbd778d56",
     "resources.csv": "ce721adbd44e5632e916e9af521423ae8542a31409be8697de753dcf7d5461d2"
   },
-  "figures_use_saved_masks_only": true
+  "figures_use_saved_masks_only": true,
+  "architecture_figure": {
+    "path": "report/assets/unet_architecture.png",
+    "sha256": "1edacfddb9fa6414902a2f648ecc37bb395dd24b76156b102108fd5e65c306ca",
+    "source": "User-provided illustration"
+  }
 }

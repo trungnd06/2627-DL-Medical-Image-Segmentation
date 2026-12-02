@@ -5,7 +5,8 @@ import unittest
 
 import yaml
 
-from src.comparison import compare_saved_runs, find_completed_run, run_metrics_table, load_run_summary, ablation_table
+from src.comparison import (compare_saved_runs, find_completed_run, find_validation_run,
+                            run_metrics_table, load_run_summary, ablation_table, select_completed_runs)
 from test_data_preparation import temporary_workspace
 
 
@@ -54,6 +55,44 @@ def saved_run(root, experiment, name, split='splits', status='complete', mismatc
 
 
 class ComparisonTests(unittest.TestCase):
+    def test_validation_selection_keeps_seed42_after_repeated_training(self):
+        with temporary_workspace() as root:
+            reference = saved_run(root, 'M2', '20260101_reference')
+            repeated = saved_run(root, 'M2', '20260102_seed44')
+            for filename in ('metadata.json', 'config.yaml'):
+                path = repeated / filename
+                value = json.loads(path.read_text()) if filename.endswith('json') else yaml.safe_load(path.read_text())
+                value['seed'] = 44
+                path.write_text(json.dumps(value) if filename.endswith('json') else yaml.safe_dump(value))
+            self.assertEqual(find_completed_run(root, 'M2'), repeated)
+            self.assertEqual(find_validation_run(root, 'M2'), reference)
+            self.assertEqual(select_completed_runs(root, ('M2',))['M2'], reference)
+            self.assertEqual(find_validation_run(root, 'M2', run_dir=repeated), repeated)
+
+    def test_locked_validation_view_checks_small_artifacts_without_weights(self):
+        with temporary_workspace() as root:
+            reference = saved_run(root, 'M2', '20260101_reference')
+            saved_run(root, 'M2', '20260102_newer_seed42')
+            (root / 'configs').mkdir()
+            pinned = {'path': reference.relative_to(root).as_posix(),
+                      'sha256': {name: hashlib.sha256((reference / name).read_bytes()).hexdigest()
+                                 for name in ('config.yaml', 'metadata.json', 'history.csv', 'best_val_metrics.csv')}}
+            lock = {'plan': {'single_seed': 42}, 'initial_runs': {'M2/42': pinned}}
+            lock['lock_id'] = hashlib.sha256(json.dumps(lock, sort_keys=True).encode()).hexdigest()
+            path = root / 'configs/evaluation_lock.json'
+            path.write_text(json.dumps(lock))
+            self.assertEqual(find_validation_run(root, 'M2'), reference)
+            (reference / 'history.csv').write_text('changed')
+            with self.assertRaisesRegex(ValueError, 'Locked validation artifact changed'):
+                find_validation_run(root, 'M2')
+            (reference / 'history.csv').unlink()
+            with self.assertRaisesRegex(FileNotFoundError, 'Restore results.zip'):
+                find_validation_run(root, 'M2')
+            lock['plan']['single_seed'] = 44
+            path.write_text(json.dumps(lock))
+            with self.assertRaisesRegex(ValueError, 'lock checksum changed'):
+                find_validation_run(root, 'M2')
+
     def test_corrupted_metrics_history_and_counts_are_rejected(self):
         with temporary_workspace() as root:
             run = saved_run(root, 'M2', 'current')

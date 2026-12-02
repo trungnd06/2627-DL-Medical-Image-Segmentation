@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from .comparison import (
-    ablation_table, compare_saved_runs, find_completed_run, load_run_summary,
+    ablation_table, compare_saved_runs, find_validation_run, load_run_summary,
     run_metrics_table, select_completed_runs,
 )
 
@@ -20,7 +20,7 @@ def show_run_results(project_root, experiment, *, run_dir=None, include_before=F
     from IPython.display import Markdown, display
     from .visualization import plot_run_history
 
-    directory = find_completed_run(project_root, experiment, run_dir=run_dir)
+    directory = find_validation_run(project_root, experiment, run_dir=run_dir)
     if directory is None:
         print(f'{experiment}: chưa có lượt full hoàn tất khớp split hiện tại.')
         return None
@@ -94,7 +94,8 @@ def show_architecture_predictions(project_root, *, run_dirs=None, device='auto')
 def show_tensorboard_exports(project_root, models=('M1', 'M2', 'M3', 'A1')):
     from .experiment_logging import export_tensorboard
 
-    exports = export_tensorboard(project_root, models=models)
+    runs = select_completed_runs(project_root, models)
+    exports = export_tensorboard(project_root, runs=[(name, path) for name, path in runs.items() if path is not None])
     for item in exports:
         print(item['model'], item['log_dir'].relative_to(Path(project_root)), '| cached:', item['cached'])
     if not exports:

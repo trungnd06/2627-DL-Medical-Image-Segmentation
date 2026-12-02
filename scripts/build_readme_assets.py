@@ -1,7 +1,6 @@
 """Render README charts and an animated flow from saved predictions; no model inference."""
 
 import argparse
-import csv
 import json
 from pathlib import Path
 
@@ -16,15 +15,26 @@ def build_assets(project_root):
     from PIL import Image
 
     from src.evaluation_protocol import load_protocol, verified_pair
-    from src.final_evaluation import load_final_result
+    from src.final_reporting import collect_final, load_report_tables
 
     root = Path(project_root).resolve()
     lock = load_protocol(root)
+    results, missing = collect_final(root, lock)
+    if missing:
+        raise ValueError(f'Incomplete final results: {missing}')
+    validated = load_report_tables(root, lock, results=results, names=('architecture',))
+    selection = json.loads((root / 'report/assets/provenance.json').read_text(encoding='utf-8'))
+    if selection['lock_id'] != lock['lock_id']:
+        raise ValueError('README example selection belongs to another protocol')
+    chosen = next(r for r in selection['example_selection'] if r['split']=='test' and r['selection']=='high')
+    result = results['M1', 42]
+    record = next(r for r in result['rows'] if r['image_id']==chosen['image_id'] and r['split']=='test')
+    manifest = json.loads((root / 'data/dataset_manifest.json').read_text(encoding='utf-8'))
+    pair = verified_pair(root, 'test', Path(chosen['image_id']).stem, manifest)
     destination = root / 'docs/assets'
     destination.mkdir(parents=True, exist_ok=True)
     source = root / 'results/tables' / f'final_{lock["lock_id"][:12]}' / 'architecture.csv'
-    with source.open(encoding='utf-8-sig', newline='') as stream:
-        records = {(r['model'], r['split']): r for r in csv.DictReader(stream)}
+    records = {(r['model'], r['split']): r for r in validated['architecture']}
     colors = ['#6385bb', '#b57b45', '#228e80']
     plt.rcParams.update({'font.family': 'DejaVu Sans', 'font.size': 10})
     figure, axes = plt.subplots(1, 2, figsize=(10.8, 3.9), layout='constrained')
@@ -49,12 +59,6 @@ def build_assets(project_root):
     figure.savefig(destination / 'results.png', dpi=120)
     plt.close(figure)
 
-    selection = json.loads((root / 'report/assets/provenance.json').read_text(encoding='utf-8'))
-    chosen = next(r for r in selection['example_selection'] if r['split']=='test' and r['selection']=='high')
-    result = load_final_result(root, lock, 'M1', 42)
-    record = next(r for r in result['rows'] if r['image_id']==chosen['image_id'] and r['split']=='test')
-    manifest = json.loads((root / 'data/dataset_manifest.json').read_text(encoding='utf-8'))
-    pair = verified_pair(root, 'test', Path(chosen['image_id']).stem, manifest)
     with Image.open(pair['images']) as stream:
         original = np.asarray(stream.convert('RGB')).copy()
     with Image.open(result['directory'] / record['mask_path']) as stream:

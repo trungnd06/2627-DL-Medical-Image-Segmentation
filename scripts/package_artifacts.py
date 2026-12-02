@@ -75,6 +75,15 @@ def _tree(directory):
             and p.suffix not in ('.pt', '.pth', '.pyc') and '__pycache__' not in p.parts]
 
 
+def _source_files(root):
+    tracked = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=root)
+    allowed = {'src', 'scripts', 'tests', 'configs', 'splits', 'notebooks', 'report', 'docs'}
+    root_files = {'.gitattributes', '.gitignore', 'README.md', 'pipeline.md',
+                  'requirements.txt', 'requirements-training.txt', 'requirements-sam.txt'}
+    return [root / name for name in tracked.decode('utf-8').split('\0') if name
+            and (PurePosixPath(name).parts[0] in allowed or name in root_files)]
+
+
 def _verify_events(export):
     from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
     from src.experiment_logging import SCALAR_COLUMNS
@@ -151,12 +160,7 @@ def build_package(project_root, output_dir='logs/releases', config_path='configs
     for export in exports:
         _verify_events(export)
         groups['tensorboard.zip'].extend(_tree(export['log_dir']))
-    tracked = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=root)
-    allowed = {'src', 'scripts', 'tests', 'configs', 'splits', 'notebooks', 'report'}
-    root_files = {'.gitattributes', '.gitignore', 'README.md', 'pipeline.md',
-                  'requirements.txt', 'requirements-training.txt', 'requirements-sam.txt'}
-    groups['source-snapshot.zip'] = [root / name for name in tracked.decode('utf-8').split('\0') if name
-                                    and (PurePosixPath(name).parts[0] in allowed or name in root_files)]
+    groups['source-snapshot.zip'] = _source_files(root)
     destination.mkdir(parents=True)
     archives = {}
     for name, paths in groups.items():

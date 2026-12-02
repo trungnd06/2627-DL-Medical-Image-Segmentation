@@ -18,6 +18,29 @@ class RedChannelModel(torch.nn.Module):
 
 
 class ImageOnlyInferenceTests(unittest.TestCase):
+    def test_invalid_image_fails_before_loading_model(self):
+        with temporary_workspace() as root:
+            (root / 'best.pt').write_bytes(b'checkpoint')
+            (root / 'broken.png').write_bytes(b'not an image')
+            with patch('src.inference.torch.load', side_effect=AssertionError('Must not load')):
+                with self.assertRaises(OSError):
+                    predict_image(root, 'broken.png', 'best.pt')
+            self.assertFalse((root / 'results').exists())
+
+    def test_nonfinite_prediction_is_rejected_without_saving_mask(self):
+        for value in (float('nan'), float('inf'), float('-inf')):
+            with self.subTest(value=value), temporary_workspace() as root:
+                Image.new('RGB', (7, 3)).save(root / 'input.png')
+                config = yaml.safe_load(Path('configs/unet.yaml').read_text(encoding='utf-8'))
+                config['data']['image_size'] = [32, 32]
+                torch.save({'config': config, 'model_state_dict': {}, 'mode': 'full', 'epoch': 10}, root / 'best.pt')
+                model = RedChannelModel()
+                with patch.object(model, 'forward', return_value=torch.full((1, 1, 32, 32), value)), \
+                     patch('src.inference.build_model', return_value=model):
+                    with self.assertRaisesRegex(ValueError, 'non-finite logits'):
+                        predict_image(root, 'input.png', 'best.pt', device='cpu')
+                self.assertFalse((root / 'results').exists())
+
     def test_image_only_prediction_unpads_to_original_dimensions_offline(self):
         with temporary_workspace() as root:
             Image.new('RGB', (73, 29), (255, 20, 20)).save(root / 'input.png')

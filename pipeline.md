@@ -319,7 +319,7 @@ Khai báo việc dùng AI; trích dẫn dữ liệu, bài báo, mã nguồn mở
 
 #### Mã nguồn và sản phẩm nộp
 
-Báo cáo hiện có tại `report/Nhom12_DeTai02.pdf`: nhóm 12, AIT3001 4, tiếng Việt, ACL final, A4/hai cột, 7 trang nội dung chính và abstract 206 từ theo khoảng trắng. `report/main.tex`, BibTeX, template gốc và các bảng/hình nhỏ đi cùng để biên dịch độc lập; `scripts.build_report_assets` tái tạo bảng/hình từ kết quả đã khóa, `scripts.build_report` biên dịch và kiểm tra giới hạn trang. Báo cáo ghi riêng Limitations, đóng góp và công cụ AI.
+Báo cáo hiện có tại `report/Nhom12_DeTai02.pdf`: nhóm 12, AIT3001 4, tiếng Việt, ACL final, A4/hai cột, 7 trang nội dung chính (8 trang tổng cộng) và abstract 206 từ theo khoảng trắng. `report/main.tex`, BibTeX, template gốc và các bảng/hình nhỏ đi cùng để biên dịch độc lập; `scripts.build_report_assets` tái tạo bảng/hình từ kết quả đã khóa, `scripts.build_report` biên dịch và kiểm tra giới hạn trang. Báo cáo ghi riêng Limitations, đóng góp và công cụ AI.
 
 Demo CLI `python -m scripts.predict` đã thực hiện ảnh RGB → mask/overlay gốc từ checkpoint train, không cần nhãn và không tải encoder. Hướng dẫn ở README. Slide 10–12 phút, luyện vấn đáp và xác nhận giảng viên nhận link vẫn cần nhóm hoàn tất trước khi nộp.
 
@@ -353,12 +353,12 @@ Mỗi người phải giải thích được code mình làm, phương pháp, k�
 
 ## 5. Nguồn tham khảo và cách dùng
 
-Ưu tiên bài báo gốc và repo chính thức. Khi thực sự sử dụng một nguồn, lưu phiên bản/commit, checkpoint và trích dẫn trong báo cáo; các link dưới đây không có nghĩa repo hiện đã tích hợp các mô hình.
+Ưu tiên bài báo gốc và repo chính thức. Các triển khai đang dùng được ghi phiên bản/commit, checkpoint và trích dẫn trong báo cáo; kết quả không được xem là tái lập trực tiếp điểm số công bố nếu protocol khác nhau.
 
 - [U-Net, bài báo gốc](https://arxiv.org/abs/1505.04597): cơ sở tự cài; ghi rõ các thay đổi so với kiến trúc gốc.
 - [Kvasir-SEG, GitHub tác giả](https://github.com/DebeshJha/Kvasir-SEG) và [trang dữ liệu Simula](https://datasets.simula.no/kvasir-seg/): nguồn dữ liệu; nếu chọn split khác tác giả, công bố split của nhóm.
 - [SegFormer, repo chính thức NVlabs](https://github.com/NVlabs/SegFormer): tham khảo kiến trúc và nguồn pretrained encoder.
 - [SAM, repo chính thức Meta](https://github.com/facebookresearch/segment-anything): checkpoint, preprocessing, prompt và hậu xử lý.
-- [Segmentation Models PyTorch, repo thư viện](https://github.com/qubvel-org/segmentation_models.pytorch): nguồn thư viện dự kiến cho U-Net–ResNet34.
+- [Segmentation Models PyTorch, repo thư viện](https://github.com/qubvel-org/segmentation_models.pytorch): thư viện U-Net–ResNet34 cho M2/A1 và các đối chứng loss, phiên bản 0.5.0.
 
 Không lấy checkpoint đã fine-tune trên Kvasir/ClinicDB làm khởi tạo rồi mô tả là chỉ pretrained ImageNet hoặc đánh giá ngoài độc lập. Kết quả của paper dùng split, dữ liệu train, preprocessing hoặc prompt khác chỉ là tham khảo; không coi là so sánh trực tiếp với bảng của nhóm.

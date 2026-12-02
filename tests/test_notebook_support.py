@@ -11,10 +11,25 @@ from src.comparison import select_completed_runs
 from src.datasets.duplicates import select_review_pairs
 from src.datasets.statistics import sample_canvas
 from src.models import build_model, experiment_id
-from src.notebook_support import show_run_results
+from src.notebook_support import show_run_results, show_tensorboard_exports
 
 
 class NotebookSupportTests(unittest.TestCase):
+    def test_notebook_tensorboard_export_uses_validation_reference(self):
+        with temporary_workspace() as root:
+            reference = saved_run(root, 'M2', '20260101_reference')
+            repeated = saved_run(root, 'M2', '20260102_seed44')
+            import json
+            import yaml
+            for filename in ('metadata.json', 'config.yaml'):
+                path = repeated / filename
+                value = json.loads(path.read_text()) if filename.endswith('json') else yaml.safe_load(path.read_text())
+                value['seed'] = 44
+                path.write_text(json.dumps(value) if filename.endswith('json') else yaml.safe_dump(value))
+            with patch('src.experiment_logging.export_tensorboard', return_value=[]) as export:
+                show_tensorboard_exports(root, models=('M2',))
+            self.assertEqual(export.call_args.kwargs['runs'], [('M2', reference)])
+
     def test_saved_result_display_closes_files_and_preserves_run_selection(self):
         with temporary_workspace() as root:
             run = saved_run(root, 'M2', '20260101_selected')
