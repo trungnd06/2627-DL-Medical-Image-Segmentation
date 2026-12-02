@@ -2,6 +2,22 @@
 
 Notebook 01–09 và toàn bộ thí nghiệm dùng duy nhất bộ split cố định tại `splits/`. Các danh sách ID được theo dõi bằng Git; không tự chia lại trước mỗi lượt train.
 
+### Trạng thái sau đối chiếu kết quả
+
+| Bước | Kết quả đã kiểm chứng |
+| --- | --- |
+| 1 | Câu hỏi, phân công ba thành viên, MSSV và môi trường được ghi rõ; proposal/milestone không cần nộp riêng theo xác nhận của nhóm |
+| 2 | Đủ 3.224 file nguồn; split 700/150/150/612; không giao ID, không tách nhóm confirmed/unsure; không còn pending nội bộ/cross-dataset |
+| 3 | Dataset, letterbox giữa khung, augmentation đồng bộ, loại padding khỏi loss và metric ảnh gốc có kiểm thử |
+| 4 | U-Net tự cài có checkpoint, lịch sử, loss/Dice/IoU/LR và hình validation; kết quả chính đủ ba seed ở bước 9 |
+| 5 | M2/A1 hoàn tất, kiểm tra cùng kiến trúc/điều kiện và khởi tạo decoder/head; đối chứng dùng seed 42 |
+| 6 | M3 hoàn tất, encoder ImageNet khóa revision/checksum, có so sánh CNN/Transformer; smoke M3 được nhóm chủ động bỏ qua |
+| 7 | Dice/Focal/Tversky đủ ba lượt, cùng điều kiện ngoài loss; có bảng và hình; giữ một seed theo kế hoạch |
+| 8 | SAM S1/S2 đủ validation, prompt/metric/mask và hình; công bố oracle và điểm chất lượng dự đoán |
+| 9 | Đủ 13 lượt test/ClinicDB, SAM cả hai tập, bảng nhiều seed, phân nhóm kích thước và rà lỗi; đủ 13 log và weights công khai qua Release |
+
+Các giới hạn còn lại được công bố trong báo cáo: không có định danh bệnh nhân/chuỗi để chứng minh độc lập, 2.124 cặp ClinicDB-only chưa rà tay, đối chứng khởi tạo/loss chỉ có một seed và SAM dùng oracle prompt. Không tự đổi split, bổ sung nhãn bệnh nhân hoặc chọn lại cấu hình để che các giới hạn này. Chẩn đoán học khớp vài ảnh là khuyến nghị trong giai đoạn triển khai, không phải lượt đối chứng chính; không giả định đã chạy một lượt overfit nếu không có hồ sơ.
+
 
 ## 1. Phạm vi và yêu cầu
 
@@ -16,7 +32,7 @@ Kế hoạch đối chiếu với Đề tài 2
 | Tối thiểu, làm trước | Tự cài U-Net từ đầu; so sánh U-Net dùng pretrained encoder; báo cáo Dice và IoU | Yêu cầu tối thiểu của Đề tài 2 |
 | Mở rộng theo đề, nhóm dự kiến làm đủ ba hướng | SegFormer-B0; so sánh Dice/Focal/Tversky loss; SAM zero-shot | Các hướng mở rộng cô liệt kê; chọn SegFormer là đủ cho mục SegFormer hoặc TransUNet |
 | Bổ sung của nhóm | Đánh giá trên ClinicDB; ResNet34 khởi tạo ngẫu nhiên; nhiều seed; phân tích theo kích thước polyp | Đề xuất để phân tích sâu hơn, không phải yêu cầu bắt buộc trong PDF |
-| Sản phẩm và quá trình | Proposal, milestone, báo cáo ACL, repo, log chia sẻ, mã tái tạo kết quả, slide và vấn đáp | Quy định chung áp dụng cho Đề tài 2 |
+| Sản phẩm và quá trình | Báo cáo ACL, repo, log chia sẻ, mã tái tạo kết quả, slide và vấn đáp | Quy định chung áp dụng cho Đề tài 2; nhóm xác nhận không cần nộp proposal/milestone |
 
 Đề nêu phần mở rộng cần thiết để đạt mức giỏi nhưng không quy định số lượt train hay ngưỡng Dice bảo đảm điểm số. Ưu tiên cài đặt đúng, thí nghiệm có kiểm soát và giải thích được kết quả.
 
@@ -37,7 +53,7 @@ Kế hoạch đối chiếu với Đề tài 2
 
 M1 và M2 phục vụ yêu cầu tối thiểu. M3, L1–L3 và S1–S2 phục vụ ba hướng mở rộng. A1 là ablation bổ sung của nhóm.
 
-Có **7 cấu hình train** nếu làm cả A1; ba seed cho toàn bộ tương ứng **21 lượt train**, chưa tính chạy thử/tinh chỉnh. SAM chỉ chạy suy luận. Trước tiên chạy một seed để kiểm tra và ước lượng thời gian; sau khi khóa cấu hình, mục tiêu là lặp ba seed cho các so sánh chính, mở rộng sang các cấu hình còn lại khi đủ ngân sách. Công bố rõ số lượt thực tế và các cấu hình chưa lặp.
+Có **7 cấu hình train**, với ngân sách đã chốt **13 lượt**: M1/M2/M3 dùng seed 42/43/44; A1 và L1/L2/L3 dùng seed 42. SAM chỉ suy luận. Bảng kiến trúc dùng ba seed chung; bảng pretraining và loss dùng seed 42, không so trung bình ba seed với một seed. Các đối chứng một seed là giới hạn cần công bố, không phải các lượt còn thiếu theo kế hoạch hiện hành.
 
 ## 3. Thứ tự thực hiện
 
@@ -54,11 +70,13 @@ Phân công phụ trách và đọc chéo:
 
 | Thành viên | Phần phụ trách | Người đọc chéo |
 | --- | --- | --- |
-| Nguyễn Đức Trung | U-Net baseline | Phạm Sỹ Toàn |
-| Lê Minh Đức | Mô hình Transformer | Nguyễn Đức Trung |
-| Phạm Sỹ Toàn | Thí nghiệm loss và trực quan hóa | Lê Minh Đức |
+| Nguyễn Đức Trung — 24022473 | U-Net baseline | Phạm Sỹ Toàn |
+| Lê Minh Đức — 24022291 | Mô hình Transformer | Nguyễn Đức Trung |
+| Phạm Sỹ Toàn — 24022467 | Thí nghiệm loss và trực quan hóa | Lê Minh Đức |
 
 Dữ liệu, split, metric và quy tắc chọn checkpoint dùng chung cho cả nhóm. Bảng trên xác định trách nhiệm phụ trách; đóng góp thực tế được tổng hợp riêng trong báo cáo cuối kỳ.
+
+Nhóm 12, học phần **AIT3001 4**; phụ trách: **PGS.TS Nguyễn Việt Hà** và **Phạm Thị Kim Huệ**. Theo xác nhận cập nhật của nhóm, ba thành viên đã hoàn thành phần code và đọc hiểu được phân công; báo cáo ghi tỷ lệ trách nhiệm ước tính 33.34%/33.33%/33.33%.
 
 ### Bước 2 — Kiểm tra dữ liệu và cố định split
 
@@ -141,9 +159,9 @@ Tự viết các khối convolution, encoder/downsampling, bottleneck, decoder/u
 
 Kiến trúc khởi đầu: 4 lần downsampling; số kênh encoder `32/64/128/256`, bottleneck `512`; mỗi khối gồm hai convolution `3 × 3`, padding 1 và ReLU. Dùng max-pooling, transposed convolution để upsample, nối skip theo chiều kênh và convolution cuối `1 × 1` xuất một kênh logits. Nếu bổ sung BatchNorm hoặc thay khối, ghi cấu hình thực tế và hình kiến trúc.
 
-Trước khi train đủ tập, cho mô hình học thử trên 4–8 ảnh, tắt augmentation và xem loss cùng overlay dự đoán để kiểm tra khả năng khớp dữ liệu nhỏ. Các lượt kiểm tra không được tính thành kết quả chính.
+Trong giai đoạn triển khai, khuyến nghị học thử trên 4–8 ảnh, tắt augmentation và xem loss cùng overlay để chẩn đoán khả năng học. Có CLI smoke/overfit và kiểm thử gradient/huấn luyện; các lượt này không thay thế hoặc tính vào kết quả chính. Các lượt M1 full đã hoàn tất, nên không yêu cầu chạy lại chúng chỉ để bổ sung một lượt chẩn đoán.
 
-Sau khi pipeline hoạt động, chạy M1 và lưu checkpoint theo validation Dice. Milestone tuần 3 phải có kết quả baseline thực tế, không chỉ mô tả kiến trúc.
+Sau khi pipeline hoạt động, chạy M1 và lưu checkpoint theo validation Dice. Kết quả baseline thực tế được giữ trong notebook 04; nhóm xác nhận không cần nộp milestone riêng.
 
 M1 dùng `configs/unet.yaml` và các danh sách tại `splits/`. Notebook 04 trình bày log, biểu đồ và overlay của lượt đã chạy; các mô hình tiếp theo phải dùng cùng danh sách split.
 
@@ -184,7 +202,7 @@ Kết luận về các cấu hình đã thử trên dữ liệu này; không suy
 7. **Notebook 06.** Thiết lập môi trường, cấu hình, kiến trúc, lời gọi train M3, loss/Dice/IoU/LR, overlay và ô đọc lại kết quả. Mọi logic nằm trong module; notebook không chứa bản sao vòng train. Kết quả lưu riêng `results/M3/`, gồm cấu hình, nguồn weights, checkpoint, số tham số, thời gian và VRAM.
 8. **So sánh và chốt thí nghiệm.** Tổng hợp validation M1/M2/M3 theo cùng split, seed và quy tắc checkpoint; phân tích từng ảnh và theo kích thước polyp khi có đủ số mẫu. Sau khi khóa cấu hình, đánh giá trên Kvasir test và ClinicDB ở kích thước gốc. Nếu chỉ chạy một seed, ghi rõ chưa ước lượng độ ổn định qua nhiều seed. Không suy rộng kết quả thành ưu thế chung của Transformer so với CNN.
 
-Nguồn tham khảo triển khai: [checkpoint MiT-B0](https://huggingface.co/nvidia/mit-b0), [tài liệu SegFormer](https://huggingface.co/docs/transformers/model_doc/segformer), [cấu hình preprocessing encoder](https://huggingface.co/nvidia/mit-b0/raw/main/preprocessor_config.json). M3 đã hoàn tất lượt full `20261129T002302Z_full_seed42_68e5c4` trên 700 train/150 validation: dừng epoch 71, chọn epoch 51, Dice 0.9017 và IoU 0.8440. Encoder khóa revision `80983a413c30d36a39c20203974ae7807835e2b4`, Transformers 5.0.0; nạp 192 khóa encoder và xác minh checksum. Notebook 06 có bảng M1/M2/M3, biểu đồ và phân tích kích thước ở seed 42; overlay chung ba mô hình đã có output trên sáu ảnh validation. Nhóm chủ động bỏ qua smoke test, không tính là phần còn thiếu. Test/external và lặp seed còn chờ các bước tiếp theo.
+Nguồn tham khảo triển khai: [checkpoint MiT-B0](https://huggingface.co/nvidia/mit-b0), [tài liệu SegFormer](https://huggingface.co/docs/transformers/model_doc/segformer), [cấu hình preprocessing encoder](https://huggingface.co/nvidia/mit-b0/raw/main/preprocessor_config.json). M3 đã hoàn tất lượt full `20261129T002302Z_full_seed42_68e5c4` trên 700 train/150 validation: dừng epoch 71, chọn epoch 51, Dice 0.9017 và IoU 0.8440. Encoder khóa revision `80983a413c30d36a39c20203974ae7807835e2b4`, Transformers 5.0.0; nạp 192 khóa encoder và xác minh checksum. Notebook 06 có bảng M1/M2/M3, biểu đồ và phân tích kích thước ở seed 42; overlay chung ba mô hình đã có output trên sáu ảnh validation. Nhóm chủ động bỏ qua smoke test, không tính là phần còn thiếu. Test/external và seed 42/43/44 đã hoàn tất ở bước 9; notebook 06 vẫn trình bày validation seed 42.
 
 ### Bước 7 — So sánh loss L1–L3
 
@@ -207,7 +225,7 @@ Giữ các yếu tố ngoài loss nhất quán, chọn checkpoint bằng validat
 
 **Sản phẩm:** bảng Dice/IoU/Precision/Recall, cấu hình loss và phân tích dự đoán thừa/bỏ sót.
 
-L1/L2/L3 đã hoàn tất lượt full trên 700 train/150 validation ở seed 42, lần lượt chọn epoch 50/48/56 và dừng ở epoch 70/68/76. Dice tương ứng 0.8952/0.8927/0.8934, so với M2 0.9001; Focal có Precision cao nhất 0.9381, Tversky có Recall cao nhất 0.9325. Notebook `07_loss_ablation.ipynb` có biểu đồ, bảng bốn metric, phân tích từng loss và overlay chung năm ảnh sau loại ID lặp. Đã kiểm tra các điều kiện ngoài loss và hash khởi tạo trùng khớp. Kết quả mới thuộc validation một seed; test/ClinicDB và lặp seed còn ở giai đoạn sau.
+L1/L2/L3 đã hoàn tất lượt full trên 700 train/150 validation ở seed 42, lần lượt chọn epoch 50/48/56 và dừng ở epoch 70/68/76. Dice tương ứng 0.8952/0.8927/0.8934, so với M2 0.9001; Focal có Precision cao nhất 0.9381, Tversky có Recall cao nhất 0.9325. Notebook `07_loss_ablation.ipynb` có biểu đồ, bảng bốn metric, phân tích từng loss và overlay chung năm ảnh sau loại ID lặp. Đã kiểm tra các điều kiện ngoài loss và hash khởi tạo trùng khớp. Notebook 07 chỉ trình bày validation seed 42. Test/ClinicDB đã hoàn tất ở bước 9; các loss giữ một seed theo ngân sách đã chốt.
 
 ### Bước 8 — SAM zero-shot S1–S2
 
@@ -279,8 +297,8 @@ Hình đối chứng tại seed 42 chọn hai ảnh Dice trung bình thấp nh�
 
 - Tất cả các mốc dùng template ACL chính thức, tiếng Việt, khổ A4, hai cột; không chỉnh font/lề để nhồi nội dung.
 - Dùng chế độ không ẩn danh `\usepackage[final]{acl}`, ghi họ tên và mã sinh viên của ba thành viên. Nếu dùng LaTeX, cấu hình tiếng Việt với XeLaTeX hoặc LuaLaTeX.
-- Proposal cuối tuần 1 tối đa **2 trang**: bài toán, đầu vào/đầu ra, dữ liệu, baseline, metric và phân công.
-- Milestone cuối tuần 3 tối đa **4 trang**: kết quả baseline thực tế, tiến độ, khó khăn và kế hoạch còn lại.
+- Proposal được nêu trong PDF gốc (tối đa 2 trang); theo cập nhật của nhóm, không cần nộp riêng.
+- Milestone được nêu trong PDF gốc (tối đa 4 trang); theo cập nhật của nhóm, không cần nộp riêng.
 - Báo cáo cuối tuần 6 tối đa **8 trang nội dung**. References, Limitations, đóng góp thành viên và phụ lục không tính vào giới hạn theo đề; nội dung cốt lõi phải nằm trong phần chính.
 
 Cấu trúc báo cáo cuối:
@@ -301,6 +319,10 @@ Khai báo việc dùng AI; trích dẫn dữ liệu, bài báo, mã nguồn mở
 
 #### Mã nguồn và sản phẩm nộp
 
+Báo cáo hiện có tại `report/Nhom12_DeTai02.pdf`: nhóm 12, AIT3001 4, tiếng Việt, ACL final, A4/hai cột, 7 trang nội dung chính và abstract 206 từ theo khoảng trắng. `report/main.tex`, BibTeX, template gốc và các bảng/hình nhỏ đi cùng để biên dịch độc lập; `scripts.build_report_assets` tái tạo bảng/hình từ kết quả đã khóa, `scripts.build_report` biên dịch và kiểm tra giới hạn trang. Báo cáo ghi riêng Limitations, đóng góp và công cụ AI.
+
+Demo CLI `python -m scripts.predict` đã thực hiện ảnh RGB → mask/overlay gốc từ checkpoint train, không cần nhãn và không tải encoder. Hướng dẫn ở README. Slide 10–12 phút, luyện vấn đáp và xác nhận giảng viên nhận link vẫn cần nhóm hoàn tất trước khi nộp.
+
 - Repo công khai hoặc mời cô vào; README hướng dẫn cài đặt, tải dữ liệu, train, đánh giá và tái tạo bảng chính.
 - Cập nhật `requirements.txt` hoặc `environment.yml` theo môi trường train thực tế; lưu config và ID split lên Git.
 - Checkpoint/dữ liệu lớn dùng link ngoài. Log W&B/TensorBoard phải chia sẻ được với cô; việc `logs/` bị Git ignore không thay cho yêu cầu chia sẻ log.
@@ -320,14 +342,14 @@ Mỗi người phải giải thích được code mình làm, phương pháp, k�
 
 | Tuần | Công việc dự kiến | Sản phẩm/mốc |
 | --- | --- | --- |
-| 1 | Đọc bài nền tảng; kiểm tra data, split, môi trường; phân công; mời cô vào repo và thiết lập log chia sẻ | **Proposal ACL ≤ 2 trang, cuối tuần 1** |
+| 1 | Đọc bài nền tảng; kiểm tra data, split, môi trường; phân công; mời cô vào repo và thiết lập log chia sẻ | Chốt kế hoạch; không nộp proposal riêng theo xác nhận của nhóm |
 | 2 | Hoàn thiện dataset, metric, U-Net tự cài; học thử vài ảnh; train M1 | Baseline, checkpoint và log |
-| 3 | Train M2, triển khai/chạy thử M3; tổng hợp baseline, tiến độ và khó khăn | **Milestone ACL ≤ 4 trang, cuối tuần 3** |
+| 3 | Train M2, triển khai/chạy thử M3; tổng hợp baseline, tiến độ và khó khăn | Kết quả baseline; không nộp milestone riêng theo xác nhận của nhóm |
 | 4 | Chạy M3 đầy đủ, L1–L3 và A1 khi đủ ngân sách; chọn cấu hình bằng validation | Bảng run, cấu hình được chọn, chuẩn bị mã đánh giá SAM |
 | 5 | Lặp seed theo ngân sách; khóa thiết lập; đánh giá test/ClinicDB và SAM; phân tích lỗi, trực quan hóa | Bảng/hình và bản nháp báo cáo; bản nháp không chấm điểm |
 | 6 | Hoàn thiện báo cáo, mã tái tạo bảng, slide, demo; đọc chéo và luyện vấn đáp | **Báo cáo cuối, mã nguồn, slide và thuyết trình** |
 
-Ưu tiên hoàn tất M1/M2 và đánh giá đúng trước khi mở rộng. Nếu thiếu thời gian, điều chỉnh các phần nhóm tự bổ sung như A1 hoặc số lượt lặp, công bố phần chưa làm; không bỏ yêu cầu tối thiểu hoặc các mốc nộp bài.
+Ưu tiên hoàn tất M1/M2 và đánh giá đúng trước khi mở rộng. Nếu thiếu thời gian, điều chỉnh các phần nhóm tự bổ sung như A1 hoặc số lượt lặp, công bố phần chưa làm; giữ yêu cầu tối thiểu và các sản phẩm cuối kỳ; proposal/milestone đã được nhóm xác nhận không cần nộp riêng.
 
 ## 5. Nguồn tham khảo và cách dùng
 
