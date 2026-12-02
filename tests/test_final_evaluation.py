@@ -12,7 +12,7 @@ import yaml
 from PIL import Image
 
 if importlib.util.find_spec('scipy') is None:
-    raise unittest.SkipTest('Final evaluation requires the declared requirements-sam.txt environment')
+    raise unittest.SkipTest('Final evaluation requires the declared requirements.txt environment')
 
 from test_data_preparation import temporary_workspace
 from src.datasets.audit import audit_fixed_splits

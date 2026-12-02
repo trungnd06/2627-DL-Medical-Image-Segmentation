@@ -138,7 +138,7 @@ conda activate medical-seg
 
 ```powershell
 python -m pip install torch==2.9.1+cu126 torchvision==0.24.1+cu126 --index-url https://download.pytorch.org/whl/cu126
-python -m pip install -r requirements-sam.txt
+python -m pip install -r requirements.txt
 ```
 
 </details>
@@ -148,12 +148,12 @@ python -m pip install -r requirements-sam.txt
 
 ```powershell
 python -m pip install torch==2.9.1 torchvision==0.24.1 --index-url https://download.pytorch.org/whl/cpu
-python -m pip install -r requirements-sam.txt
+python -m pip install -r requirements.txt
 ```
 
 </details>
 
-`requirements-sam.txt` bao gồm môi trường train và SAM chính thức, cần Git trong PATH. Cài `torch` và `torchvision` từ cùng nguồn CPU/CUDA trước khi cài requirements. Chỉ chạy 01–02: dùng `requirements.txt`; chỉ train CNN/SegFormer: `requirements-training.txt`. Không cần cài lần lượt cả ba. **Pillow 12.0.0** được cố định theo hồ sơ hash ảnh; restart kernel sau khi đổi thư viện. [Các bản PyTorch chính thức](https://pytorch.org/get-started/previous-versions/#v291).
+`requirements.txt` là môi trường chung cho notebook 01–09, gồm chuẩn bị dữ liệu, huấn luyện và SAM chính thức; cần Git trong PATH để cài SDK SAM. Cài `torch` và `torchvision` từ cùng nguồn CPU/CUDA trước khi cài requirements. **Pillow 12.0.0** được cố định theo hồ sơ hash ảnh; restart kernel sau khi đổi thư viện. [Các bản PyTorch chính thức](https://pytorch.org/get-started/previous-versions/#v291).
 
 **3 · Chuẩn bị dữ liệu và mở notebook.**
 
@@ -307,9 +307,7 @@ Medical-Image-Segmentation/
 ├── .gitattributes                    # Quy tắc xuống dòng để giữ checksum khi checkout
 ├── README.md                         # Cài đặt và cách chạy
 ├── pipeline.md                       # Yêu cầu, kế hoạch và thí nghiệm
-├── requirements.txt                  # Chuẩn bị dữ liệu và notebook
-├── requirements-training.txt         # Thêm thư viện huấn luyện
-├── requirements-sam.txt              # Thêm SAM gốc, SciPy và OpenCV
+├── requirements.txt                  # Môi trường chung: dữ liệu, notebook, train và SAM
 ├── notebooks/                        # Gọi module, bảng và hình minh họa
 │   ├── 01_download_data.ipynb        # Tải/xác minh nguồn và xem ảnh–mask
 │   ├── 02_prepare_data.ipynb         # Thống kê, rà gần trùng và kiểm tra split
@@ -447,6 +445,7 @@ python -m unittest discover -s tests -p test_repository_portability.py -v
 ```
 
 - Dùng đường dẫn tương đối và cùng split; import module không tự tải, train hoặc ghi kết quả.
+- Mã suy luận đã khóa được giữ nguyên byte để đọc lại kết quả đã công bố. Nếu thông báo thiếu thư viện trong `sam.py` hoặc `segformer.py` nhắc tên requirements cũ, dùng `python -m pip install -r requirements.txt`; hai file cài đặt cũ đã được hợp nhất vào file này.
 - `.gitattributes` giữ byte checkout theo checksum, không phụ thuộc `core.autocrlf`: mã nguồn/split TXT dùng LF; CSV, `src/training.py` và một số JSON giữ CRLF theo hồ sơ gốc. Không chuyển xuống dòng hàng loạt hoặc tạo lại lock để bỏ qua lỗi checksum.
 - Kiểm thử portability tạo checkout riêng, thử `core.autocrlf=true/false`; không tải dữ liệu/weights hoặc chạy các lượt train chính. Kiểm thử SAM dùng dữ liệu/mạng nhỏ, không tải checkpoint lớn.
 - `.venv/`, ảnh gốc, cache, logs và weights không vào Git. Assets nhỏ trong `report/`, `docs/` được giữ để tài liệu hiển thị/biên dịch độc lập.

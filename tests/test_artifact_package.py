@@ -23,11 +23,12 @@ class ArtifactPackageTests(unittest.TestCase):
         with temporary_workspace() as root:
             names = ['README.md', 'src/inference.py', 'docs/assets/hero.gif', 'docs/assets/hero.svg',
                      'docs/assets/results.png', 'report/main.tex', 'AGENTS.md', 'note.md', 'debug.log',
-                     'data/Kvasir-SEG/images/a.jpg', 'results/M1/run/best.pt']
+                     'data/Kvasir-SEG/images/a.jpg', 'results/M1/run/best.pt',
+                     'requirements.txt', 'requirements-training.txt', 'requirements-sam.txt']
             with patch('scripts.package_artifacts.subprocess.check_output',
                        return_value=('\0'.join(names) + '\0').encode('utf-8')):
                 selected = {p.relative_to(root).as_posix() for p in _source_files(root)}
-            self.assertEqual(selected, set(names[:6]))
+            self.assertEqual(selected, set(names[:6]) | {'requirements.txt'})
 
     def test_relative_paths_and_original_bytes_survive_archive(self):
         with temporary_workspace() as root:

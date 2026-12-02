@@ -84,10 +84,26 @@ class RepositoryPortabilityTests(unittest.TestCase):
         self.assertEqual(declarations, [f'Pillow=={audit["pillow_version"]}'])
         self.assertEqual(importlib.metadata.version('Pillow'), audit['pillow_version'],
                          'Install the declared requirements before running the frozen data pipeline')
-        for filename in ('requirements-training.txt', 'requirements-sam.txt'):
-            self.assertIn('-r requirements.txt' if filename == 'requirements-training.txt'
-                          else '-r requirements-training.txt',
-                          (ROOT / filename).read_text(encoding='utf-8').splitlines())
+
+    def test_one_requirements_file_covers_all_model_families(self):
+        from packaging.requirements import Requirement
+        from packaging.utils import canonicalize_name
+
+        paths = sorted(ROOT.glob('requirements*.txt'))
+        self.assertEqual(paths, [ROOT / 'requirements.txt'])
+        lines = [line.strip() for line in paths[0].read_text(encoding='utf-8').splitlines()
+                 if line.strip() and not line.lstrip().startswith('#')]
+        self.assertFalse(any(line.startswith('-r ') for line in lines))
+        requirements = [Requirement(line) for line in lines]
+        names = [canonicalize_name(item.name) for item in requirements]
+        self.assertEqual(len(names), len(set(names)))
+        self.assertTrue({'pillow', 'torch', 'torchvision', 'transformers',
+                         'segmentation-models-pytorch', 'tensorboard', 'scipy',
+                         'segment-anything'} <= set(names))
+        sam = next(item for item in requirements if canonicalize_name(item.name) == 'segment-anything')
+        self.assertEqual(sam.url,
+                         'git+https://github.com/facebookresearch/segment-anything.git@'
+                         'dca509fe793f601edb92606367a655c15ac00fdf')
 
 
 if __name__ == '__main__':

@@ -248,7 +248,7 @@ Trình bày S1/S2 ở bảng riêng, ghi rõ dữ liệu và thông tin bổ sun
 
 **Sản phẩm:** bảng SAM, danh sách prompt, quy tắc chọn mask và hình minh họa.
 
-Triển khai tại `notebooks/08_sam_zero_shot.ipynb`, `configs/sam.yaml` và CLI `python -m scripts.evaluate_sam`. Mã mô hình dùng SDK SAM chính thức, khóa commit `dca509fe793f601edb92606367a655c15ac00fdf`; trọng số ViT-B gốc tải từ Meta, kiểm tra SHA-256 trước khi nạp. Môi trường bổ sung nằm trong `requirements-sam.txt`.
+Triển khai tại `notebooks/08_sam_zero_shot.ipynb`, `configs/sam.yaml` và CLI `python -m scripts.evaluate_sam`. Mã mô hình dùng SDK SAM chính thức, khóa commit `dca509fe793f601edb92606367a655c15ac00fdf`; trọng số ViT-B gốc tải từ Meta, kiểm tra SHA-256 trước khi nạp. Môi trường chung cho toàn bộ dự án, gồm cả SAM và SciPy, được khai báo trong `requirements.txt`.
 
 Quy ước box là XYXY inclusive theo chỉ số tâm pixel gốc, bắt đầu từ 0. Ảnh gốc đi trực tiếp qua `SamPredictor`: giữ tỷ lệ, cạnh dài 1024, padding phải/dưới theo SAM; không qua letterbox 256 × 256 của CNN. Dùng float32; logits đã hậu xử lý về kích thước gốc được nhị phân hóa tại > 0. Mỗi ảnh dùng chung embedding cho hai prompt, không truyền mask/logits của S1 sang S2.
 

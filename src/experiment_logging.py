@@ -23,7 +23,7 @@ def _summary_writer():
     try:
         return importlib.import_module('torch.utils.tensorboard').SummaryWriter
     except ImportError as error:
-        raise RuntimeError('TensorBoard is missing. Run: python -m pip install -r requirements-training.txt') from error
+        raise RuntimeError('TensorBoard is missing. Run: python -m pip install -r requirements.txt') from error
 
 
 def _digest(path):

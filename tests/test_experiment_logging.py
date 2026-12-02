@@ -93,7 +93,7 @@ class ExperimentLoggingTests(unittest.TestCase):
         with temporary_workspace() as root:
             export_fixture(root)
             with patch('src.experiment_logging.importlib.import_module', side_effect=ImportError('missing')):
-                with self.assertRaisesRegex(RuntimeError, 'requirements-training'):
+                with self.assertRaisesRegex(RuntimeError, r'requirements\.txt'):
                     export_tensorboard(root, models=('M2',))
             self.assertFalse((root / 'logs/tensorboard').exists())
 

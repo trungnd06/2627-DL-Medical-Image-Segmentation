@@ -78,8 +78,7 @@ def _tree(directory):
 def _source_files(root):
     tracked = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'], cwd=root)
     allowed = {'src', 'scripts', 'tests', 'configs', 'splits', 'notebooks', 'report', 'docs'}
-    root_files = {'.gitattributes', '.gitignore', 'README.md', 'pipeline.md',
-                  'requirements.txt', 'requirements-training.txt', 'requirements-sam.txt'}
+    root_files = {'.gitattributes', '.gitignore', 'README.md', 'pipeline.md', 'requirements.txt'}
     return [root / name for name in tracked.decode('utf-8').split('\0') if name
             and (PurePosixPath(name).parts[0] in allowed or name in root_files)]
 

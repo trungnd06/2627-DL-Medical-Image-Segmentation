@@ -13,7 +13,7 @@ import torch
 from PIL import Image
 
 if importlib.util.find_spec('scipy') is None:
-    raise unittest.SkipTest('Optional SAM prompt tests require requirements-sam.txt (SciPy)')
+    raise unittest.SkipTest('SAM prompt tests require requirements.txt (SciPy)')
 
 from test_data_preparation import temporary_workspace
 from src.datasets.common import SPLIT_DEFINITIONS, file_sha256
@@ -201,7 +201,7 @@ class SAMTests(unittest.TestCase):
                     evaluation_inputs(root, config)
 
 
-@unittest.skipUnless(importlib.util.find_spec('segment_anything'), 'Optional official SDK: install requirements-sam.txt')
+@unittest.skipUnless(importlib.util.find_spec('segment_anything'), 'Official SDK: install requirements.txt')
 class OfficialSAMIntegrationTests(unittest.TestCase):
     def test_sdk_revision_must_match_the_pinned_commit(self):
         with patch('src.models.sam.importlib.metadata.distribution') as distribution:
