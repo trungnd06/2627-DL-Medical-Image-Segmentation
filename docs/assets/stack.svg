@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="32" viewBox="0 0 800 32" role="img" aria-labelledby="title">
+  <title id="title">Python 3.10 hoặc 3.12 · PyTorch 2.9.1 · 13 training runs · ACL report</title>
+  <g font-family="Segoe UI,Arial,sans-serif" font-size="12" font-weight="600" text-anchor="middle">
+    <rect x="1" y="1" width="192" height="30" rx="7" fill="#17354d"/><text x="97" y="21" fill="#d9e9f6">Python 3.10 / 3.12</text>
+    <rect x="205" y="1" width="181" height="30" rx="7" fill="#49322b"/><text x="295.5" y="21" fill="#f7d8bf">PyTorch 2.9.1</text>
+    <rect x="398" y="1" width="190" height="30" rx="7" fill="#163d38"/><text x="493" y="21" fill="#beefe3">13 training runs</text>
+    <rect x="600" y="1" width="199" height="30" rx="7" fill="#303451"/><text x="699.5" y="21" fill="#e0e1fb">ACL · Vietnamese report</text>
+  </g>
+</svg>

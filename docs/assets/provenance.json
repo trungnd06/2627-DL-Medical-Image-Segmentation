@@ -1,0 +1,11 @@
+{
+  "lock_id": "42d4e631582c42b378bf5fbf37fc01200bf23358fb871f0013ef6898f52809ba",
+  "model": "M1",
+  "seed": 42,
+  "image_id": "Kvasir-SEG/cju5i5oh2efg60987ez6cpf72.jpg",
+  "dice": 0.9798557758331299,
+  "sample_selection": "test_high_mean_dice_from_report",
+  "prediction_sha256": "81332674dbefcf0603c044d131d4bdfe1ba9c40cb8bfba1454646ee4f7c1559b",
+  "results_table_sha256": "ef7019926d557c2db00cc06bc41820c35e772757142fa7da9081d573f9535a0d",
+  "animation": "Highlights the display stages of a saved prediction; not a runtime measurement."
+}
